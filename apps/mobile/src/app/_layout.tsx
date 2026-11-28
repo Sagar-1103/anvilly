@@ -4,6 +4,8 @@ import { ActivityIndicator, View, StyleSheet, Image } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from '../stores/auth-store';
+import { useThemeStore } from '../stores/theme-store';
+import { useTheme } from '../hooks/use-theme';
 import { Colors } from '../constants/theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -11,9 +13,10 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 export default function RootLayout() {
   const { isAuthenticated, isLoading, hasCompletedOnboarding, hydrate } = useAuthStore();
   const segments = useSegments();
+  const { colors } = useTheme();
 
   useEffect(() => {
-    hydrate().then(() => {
+    Promise.all([hydrate(), useThemeStore.getState().hydrateTheme()]).then(() => {
       SplashScreen.hideAsync().catch(() => {});
     });
   }, [hydrate]);
@@ -48,7 +51,7 @@ export default function RootLayout() {
         />
         <ActivityIndicator
           size="small"
-          color={Colors.light.primary}
+          color="#FFFFFF"
           style={styles.splashSpinner}
         />
       </View>
@@ -60,7 +63,7 @@ export default function RootLayout() {
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: Colors.light.background },
+          contentStyle: { backgroundColor: colors.background },
         }}
       >
         <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
@@ -75,7 +78,7 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   splashContainer: {
     flex: 1,
-    backgroundColor: Colors.light.background,
+    backgroundColor: '#09090B',
     alignItems: 'center',
     justifyContent: 'center',
   },

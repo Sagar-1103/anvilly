@@ -18,6 +18,13 @@ interface ProjectState {
 
   fetchProjects: (refresh?: boolean) => Promise<void>;
   fetchCredentials: () => Promise<void>;
+  addCredential: (payload: {
+    provider: string;
+    apiKey: string;
+    model?: string;
+    label?: string;
+  }) => Promise<void>;
+  deleteCredential: (id: string) => Promise<void>;
   createProject: (payload: CreateProjectPayload) => Promise<Project>;
   updateProjectMetadata: (
     id: string,
@@ -46,7 +53,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
     try {
       const { data } = await request<{ success: boolean; projects: Project[] }>({
-        endpoint: '/projects',
+        endpoint: '/api/projects',
         baseUrl: config.backendUrl,
         method: 'GET',
       });
@@ -85,9 +92,44 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
+  addCredential: async (payload) => {
+    const { data } = await request<{
+      success: boolean;
+      credential?: UserCredential;
+      message?: string;
+    }>({
+      endpoint: '/api/user/credentials',
+      baseUrl: config.webUrl,
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+
+    if (data.success) {
+      await get().fetchCredentials();
+    } else {
+      throw new Error(data.message || 'Failed to save credential');
+    }
+  },
+
+  deleteCredential: async (id: string) => {
+    const { data } = await request<{ success: boolean; message?: string }>({
+      endpoint: `/api/user/credentials?id=${id}`,
+      baseUrl: config.webUrl,
+      method: 'DELETE',
+    });
+
+    if (data.success) {
+      set((state) => ({
+        credentials: state.credentials.filter((c) => c.id !== id),
+      }));
+    } else {
+      throw new Error(data.message || 'Failed to delete credential');
+    }
+  },
+
   createProject: async (payload: CreateProjectPayload) => {
     const { data } = await request<{ success: boolean; project: Project }>({
-      endpoint: '/projects',
+      endpoint: '/api/projects',
       baseUrl: config.backendUrl,
       method: 'POST',
       body: JSON.stringify(payload),
@@ -103,7 +145,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   updateProjectMetadata: async (id: string, title: string, description: string) => {
     const { data } = await request<{ success: boolean; project: Project }>({
-      endpoint: `/projects/${id}`,
+      endpoint: `/api/projects/${id}`,
       baseUrl: config.backendUrl,
       method: 'PATCH',
       body: JSON.stringify({ title, description }),
@@ -120,7 +162,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
     try {
       await request({
-        endpoint: `/projects/${id}`,
+        endpoint: `/api/projects/${id}`,
         baseUrl: config.backendUrl,
         method: 'DELETE',
       });

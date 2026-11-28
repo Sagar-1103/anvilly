@@ -146,6 +146,7 @@ export default function AuthScreen() {
                 label="Email address"
                 placeholder="you@example.com"
                 value={email}
+                themeOverride="dark"
                 onChangeText={(text) => {
                   if (displayError) {
                     setValidationError(null);
@@ -165,6 +166,7 @@ export default function AuthScreen() {
                 label="Password"
                 placeholder={isLogin ? '••••••••' : 'At least 6 characters'}
                 value={password}
+                themeOverride="dark"
                 onChangeText={(text) => {
                   if (displayError) {
                     setValidationError(null);
@@ -187,6 +189,7 @@ export default function AuthScreen() {
                     label="Confirm password"
                     placeholder="Re-enter your password"
                     value={confirmPassword}
+                    themeOverride="dark"
                     onChangeText={(text) => {
                       if (displayError) {
                         setValidationError(null);
@@ -211,6 +214,7 @@ export default function AuthScreen() {
                 onPress={handleSubmit}
                 loading={isSubmitting}
                 disabled={!canSubmit}
+                themeOverride="dark"
                 style={{ marginTop: Spacing.xs }}
               />
 

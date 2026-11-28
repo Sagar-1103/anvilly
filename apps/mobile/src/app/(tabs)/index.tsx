@@ -21,12 +21,13 @@ import { ProjectEditModal } from '../../components/projects/ProjectEditModal';
 import { DeleteConfirmModal } from '../../components/projects/DeleteConfirmModal';
 import { Button } from '../../components/ui/button';
 import type { Project, Template } from '../../types/project';
-import { Colors, Radius, Spacing, Typography } from '../../constants/theme';
+import { Radius, Spacing, Typography } from '../../constants/theme';
+import { useTheme } from '../../hooks/use-theme';
 
 const FILTERS: Array<{ label: string; value: Template | 'all' }> = [
   { label: 'All', value: 'all' },
   { label: 'Web', value: 'bun_react_shadcn' },
-  { label: 'Expo', value: 'node_react_native_expo' },
+  { label: 'Mobile', value: 'node_react_native_expo' },
 ];
 
 export default function ProjectsDashboardScreen() {
@@ -49,6 +50,8 @@ export default function ProjectsDashboardScreen() {
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
 
+  const { colors, isDark } = useTheme();
+
   useEffect(() => {
     fetchProjects();
   }, [fetchProjects]);
@@ -70,56 +73,73 @@ export default function ProjectsDashboardScreen() {
   }, [projects, templateFilter, searchQuery]);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar style="light" />
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
+      <StatusBar style={isDark ? 'light' : 'dark'} />
 
       {/* Header */}
       <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.logoFrame}>
-            <Image
-              source={require('../../../assets/images/anvilly-logo.png')}
-              style={styles.logo}
-            />
+        <View style={styles.headerTop}>
+          <View>
+            <Text style={[styles.title, { color: colors.text }]}>Projects</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+              Your cloud sandboxes
+            </Text>
           </View>
-          <Text style={styles.title}>Projects.</Text>
+
+          <Pressable
+            onPress={() => {
+              if (showSearch) setSearchQuery('');
+              setShowSearch(!showSearch);
+            }}
+            hitSlop={10}
+            style={({ pressed }) => [
+              styles.iconBtn,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+              pressed && { opacity: 0.6 },
+            ]}
+          >
+            {showSearch ? (
+              <X size={18} color={colors.text} strokeWidth={1.8} />
+            ) : (
+              <Search size={18} color={colors.text} strokeWidth={1.8} />
+            )}
+          </Pressable>
         </View>
 
-        <Pressable
-          onPress={() => {
-            if (showSearch) setSearchQuery('');
-            setShowSearch(!showSearch);
-          }}
-          hitSlop={10}
-          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.6 }]}
-        >
-          {showSearch ? (
-            <X size={18} color={Colors.light.text} strokeWidth={1.8} />
-          ) : (
-            <Search size={18} color={Colors.light.text} strokeWidth={1.8} />
-          )}
-        </Pressable>
+        {/* Search Input */}
+        {showSearch && (
+          <View
+            style={[
+              styles.searchWrap,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Search size={15} color={colors.textMuted} />
+            <NativeTextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search projects..."
+              placeholderTextColor={colors.textMuted}
+              autoFocus
+              style={[styles.searchInput, { color: colors.text }]}
+            />
+            {searchQuery ? (
+              <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+                <X size={15} color={colors.textSecondary} />
+              </Pressable>
+            ) : null}
+          </View>
+        )}
       </View>
-
-      {/* Search Input */}
-      {showSearch && (
-        <View style={styles.searchWrap}>
-          <Search size={15} color={Colors.light.textMuted} />
-          <NativeTextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search projects..."
-            placeholderTextColor={Colors.light.textMuted}
-            autoFocus
-            style={styles.searchInput}
-          />
-          {searchQuery ? (
-            <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
-              <X size={15} color={Colors.light.textSecondary} />
-            </Pressable>
-          ) : null}
-        </View>
-      )}
 
       {/* Filter Pills */}
       <View style={styles.filterRow}>
@@ -129,10 +149,25 @@ export default function ProjectsDashboardScreen() {
             <Pressable
               key={f.value}
               onPress={() => setTemplateFilter(f.value)}
-              style={[styles.filterPill, active && styles.filterPillActive]}
+              style={[
+                styles.filterPill,
+                {
+                  backgroundColor: active
+                    ? colors.primary
+                    : colors.surface,
+                  borderColor: active ? colors.primary : colors.border,
+                },
+              ]}
             >
               <Text
-                style={[styles.filterText, active && styles.filterTextActive]}
+                style={[
+                  styles.filterText,
+                  {
+                    color: active
+                      ? colors.primaryText
+                      : colors.textSecondary,
+                  },
+                ]}
               >
                 {f.label}
               </Text>
@@ -145,19 +180,50 @@ export default function ProjectsDashboardScreen() {
       {isLoading && projects.length === 0 ? (
         <View style={styles.listContent}>
           {[1, 2, 3].map((i) => (
-            <View key={i} style={styles.skeletonCard}>
-              <View style={styles.skeletonThumb} />
+            <View
+              key={i}
+              style={[
+                styles.skeletonCard,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: colors.surface,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.skeletonThumb,
+                  { backgroundColor: colors.surfaceElevated },
+                ]}
+              />
               <View style={styles.skeletonBody}>
-                <View style={[styles.skeletonLine, { width: '55%' }]} />
-                <View style={[styles.skeletonLine, { width: '85%', height: 12 }]} />
+                <View
+                  style={[
+                    styles.skeletonLine,
+                    {
+                      width: '55%',
+                      backgroundColor: colors.surfaceHover,
+                    },
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.skeletonLine,
+                    {
+                      width: '85%',
+                      height: 12,
+                      backgroundColor: colors.surfaceHover,
+                    },
+                  ]}
+                />
               </View>
             </View>
           ))}
         </View>
       ) : error && projects.length === 0 ? (
         <View style={styles.centerState}>
-          <Text style={styles.stateTitle}>Unable to load projects</Text>
-          <Text style={styles.stateDesc}>{error}</Text>
+          <Text style={[styles.stateTitle, { color: colors.text }]}>Unable to load projects</Text>
+          <Text style={[styles.stateDesc, { color: colors.textSecondary }]}>{error}</Text>
           <Button
             title="Retry"
             variant="secondary"
@@ -176,7 +242,7 @@ export default function ProjectsDashboardScreen() {
             <RefreshControl
               refreshing={isRefreshing}
               onRefresh={() => fetchProjects(true)}
-              tintColor={Colors.light.primary}
+              tintColor={colors.primary}
             />
           }
           renderItem={({ item }) => (
@@ -187,16 +253,32 @@ export default function ProjectsDashboardScreen() {
             />
           )}
           ListEmptyComponent={
-            <View style={styles.emptyCard}>
-              <View style={styles.iconCircle}>
-                <Folder size={22} color={Colors.light.primary} strokeWidth={1.75} />
+            <View
+              style={[
+                styles.emptyCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.iconCircle,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Folder size={22} color={colors.textSecondary} strokeWidth={1.75} />
               </View>
-              <Text style={styles.stateTitle}>
+              <Text style={[styles.stateTitle, { color: colors.text }]}>
                 {searchQuery || templateFilter !== 'all'
                   ? 'No matching projects'
                   : 'No projects yet'}
               </Text>
-              <Text style={styles.stateDesc}>
+              <Text style={[styles.stateDesc, { color: colors.textSecondary }]}>
                 {searchQuery || templateFilter !== 'all'
                   ? 'Try clearing your search or template filter.'
                   : 'Describe an app to generate your first cloud sandbox.'}
@@ -205,7 +287,7 @@ export default function ProjectsDashboardScreen() {
                 <Button
                   title="Create project"
                   size="sm"
-                  icon={<Plus size={15} color="#111114" strokeWidth={2.2} />}
+                  icon={<Plus size={15} color={colors.primaryText} strokeWidth={2.2} />}
                   onPress={() => router.push('/(tabs)/create' as any)}
                   style={{ marginTop: Spacing.md }}
                 />
@@ -227,8 +309,19 @@ export default function ProjectsDashboardScreen() {
             style={styles.sheetBackdrop}
             onPress={() => setActionProject(null)}
           />
-          <View style={styles.actionSheet}>
-            <Text style={styles.sheetTitle} numberOfLines={1}>
+          <View
+            style={[
+              styles.actionSheet,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text
+              style={[styles.sheetTitle, { color: colors.textSecondary }]}
+              numberOfLines={1}
+            >
               {actionProject?.title || 'Untitled project'}
             </Text>
 
@@ -240,11 +333,11 @@ export default function ProjectsDashboardScreen() {
               }}
               style={({ pressed }) => [
                 styles.sheetItem,
-                pressed && { backgroundColor: Colors.light.surface },
+                pressed && { backgroundColor: colors.surfaceHover },
               ]}
             >
-              <Pencil size={17} color={Colors.light.text} strokeWidth={1.75} />
-              <Text style={styles.sheetItemText}>Edit details</Text>
+              <Pencil size={17} color={colors.text} strokeWidth={1.75} />
+              <Text style={[styles.sheetItemText, { color: colors.text }]}>Edit details</Text>
             </Pressable>
 
             <Pressable
@@ -255,11 +348,11 @@ export default function ProjectsDashboardScreen() {
               }}
               style={({ pressed }) => [
                 styles.sheetItem,
-                pressed && { backgroundColor: Colors.light.dangerBg },
+                pressed && { backgroundColor: colors.dangerBg },
               ]}
             >
-              <Trash2 size={17} color={Colors.light.danger} strokeWidth={1.75} />
-              <Text style={[styles.sheetItemText, { color: Colors.light.danger }]}>
+              <Trash2 size={17} color={colors.danger} strokeWidth={1.75} />
+              <Text style={[styles.sheetItemText, { color: colors.danger }]}>
                 Delete project
               </Text>
             </Pressable>
@@ -285,45 +378,31 @@ export default function ProjectsDashboardScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.light.background,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.sm,
   },
-  brandRow: {
+  headerTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  logoFrame: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#09090B',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logo: {
-    width: 20,
-    height: 20,
-    resizeMode: 'contain',
+    justifyContent: 'space-between',
   },
   title: {
-    ...Typography.title,
-    color: Colors.light.text,
+    fontSize: 26,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+  },
+  subtitle: {
+    fontSize: 13.5,
+    marginTop: 2,
   },
   iconBtn: {
     width: 38,
     height: 38,
     borderRadius: Radius.full,
-    backgroundColor: Colors.light.surface,
     borderWidth: 1,
-    borderColor: Colors.light.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -331,20 +410,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: Spacing.lg,
-    marginBottom: Spacing.sm,
+    marginTop: Spacing.sm,
     paddingHorizontal: Spacing.md,
     height: 44,
-    backgroundColor: Colors.light.surface,
     borderWidth: 1,
-    borderColor: Colors.light.border,
     borderRadius: Radius.md,
   },
   searchInput: {
     flex: 1,
     ...Typography.body,
     fontSize: 14,
-    color: Colors.light.text,
   },
   filterRow: {
     flexDirection: 'row',
@@ -356,21 +431,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 7,
     borderRadius: Radius.full,
-    backgroundColor: Colors.light.surface,
     borderWidth: 1,
-    borderColor: Colors.light.border,
-  },
-  filterPillActive: {
-    backgroundColor: Colors.light.primary,
-    borderColor: Colors.light.primary,
   },
   filterText: {
     fontSize: 13,
     fontWeight: '500',
-    color: Colors.light.textSecondary,
-  },
-  filterTextActive: {
-    color: Colors.light.primaryText,
   },
   listContent: {
     paddingHorizontal: Spacing.lg,
@@ -379,14 +444,12 @@ const styles = StyleSheet.create({
   },
   skeletonCard: {
     borderWidth: 1,
-    borderColor: Colors.light.border,
     borderRadius: Radius.lg,
     overflow: 'hidden',
     marginBottom: Spacing.md,
   },
   skeletonThumb: {
     height: 120,
-    backgroundColor: Colors.light.surface,
   },
   skeletonBody: {
     padding: Spacing.md,
@@ -395,7 +458,6 @@ const styles = StyleSheet.create({
   skeletonLine: {
     height: 16,
     borderRadius: 4,
-    backgroundColor: Colors.light.surfaceHover,
   },
   centerState: {
     flex: 1,
@@ -404,9 +466,7 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
   },
   emptyCard: {
-    backgroundColor: Colors.light.surface,
     borderWidth: 1,
-    borderColor: Colors.light.border,
     borderRadius: Radius.lg,
     padding: Spacing.xl,
     alignItems: 'center',
@@ -416,23 +476,19 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: Colors.light.background,
     borderWidth: 1,
-    borderColor: Colors.light.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.md,
   },
   stateTitle: {
     ...Typography.subtitle,
-    color: Colors.light.text,
     marginBottom: Spacing.xs,
     textAlign: 'center',
   },
   stateDesc: {
     ...Typography.body,
     fontSize: 14,
-    color: Colors.light.textSecondary,
     textAlign: 'center',
     maxWidth: 260,
   },
@@ -442,20 +498,17 @@ const styles = StyleSheet.create({
   },
   sheetBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(9, 9, 11, 0.45)',
+    backgroundColor: 'rgba(9, 9, 11, 0.55)',
   },
   actionSheet: {
-    backgroundColor: Colors.light.background,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
-    borderColor: Colors.light.border,
     padding: Spacing.lg,
     paddingBottom: Platform.OS === 'ios' ? 36 : Spacing.lg,
   },
   sheetTitle: {
     ...Typography.caption,
-    color: Colors.light.textSecondary,
     fontWeight: '600',
     marginBottom: Spacing.md,
   },
@@ -470,6 +523,5 @@ const styles = StyleSheet.create({
   sheetItemText: {
     ...Typography.body,
     fontWeight: '500',
-    color: Colors.light.text,
   },
 });

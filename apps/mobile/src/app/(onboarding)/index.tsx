@@ -206,7 +206,7 @@ function EditorContent() {
 
           <View style={styles.miniAppHeader}>
             <Image
-              source={require('../../../assets/images/anvilly-logo.png')}
+              source={require('../../../assets/images/anvilly-mark.png')}
               style={styles.miniAppLogo}
             />
             <Text style={styles.miniAppTitle}>anvilly</Text>
@@ -477,8 +477,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
   },
   miniAppLogo: {
-    width: 18,
-    height: 18,
+    width: 14,
+    height: 15,
     resizeMode: 'contain',
   },
   miniAppTitle: {

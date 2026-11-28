@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { Colors, Radius, Typography, Spacing } from '../../constants/theme';
+import { useTheme } from '../../hooks/use-theme';
 
 interface InputProps extends TextInputProps {
   label?: string;
@@ -16,6 +17,7 @@ interface InputProps extends TextInputProps {
   helperText?: string;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
+  themeOverride?: 'light' | 'dark';
 }
 
 export function TextInput({
@@ -26,28 +28,43 @@ export function TextInput({
   rightIcon,
   secureTextEntry,
   style,
+  themeOverride,
   ...props
 }: InputProps) {
+  const { colors: contextColors } = useTheme();
+  const activeColors = themeOverride ? Colors[themeOverride] : contextColors;
+
   const [isFocused, setIsFocused] = useState(false);
   const [isSecure, setIsSecure] = useState(secureTextEntry);
 
   return (
     <View style={styles.container}>
-      {label && <Text style={styles.label}>{label}</Text>}
+      {label && (
+        <Text style={[styles.label, { color: activeColors.textSecondary }]}>
+          {label}
+        </Text>
+      )}
       <View
         style={[
           styles.inputWrapper,
-          isFocused && styles.inputWrapperFocused,
-          error ? styles.inputWrapperError : null,
+          {
+            backgroundColor: activeColors.surfaceElevated,
+            borderColor: activeColors.border,
+          },
+          isFocused && {
+            borderColor: activeColors.borderFocus,
+            backgroundColor: activeColors.surface,
+          },
+          error ? { borderColor: activeColors.danger } : null,
         ]}
       >
         {leftIcon ? <View style={styles.leftIcon}>{leftIcon}</View> : null}
         <NativeTextInput
-          placeholderTextColor={Colors.dark.textMuted}
+          placeholderTextColor={activeColors.textMuted}
           secureTextEntry={isSecure}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
-          style={[styles.input, style]}
+          style={[styles.input, { color: activeColors.text }, style]}
           {...props}
         />
         {secureTextEntry ? (
@@ -57,9 +74,9 @@ export function TextInput({
             style={styles.rightButton}
           >
             {isSecure ? (
-              <EyeOff size={17} color={Colors.dark.textMuted} strokeWidth={1.8} />
+              <EyeOff size={17} color={activeColors.textMuted} strokeWidth={1.8} />
             ) : (
-              <Eye size={17} color={Colors.dark.textSecondary} strokeWidth={1.8} />
+              <Eye size={17} color={activeColors.textSecondary} strokeWidth={1.8} />
             )}
           </Pressable>
         ) : rightIcon ? (
@@ -67,9 +84,13 @@ export function TextInput({
         ) : null}
       </View>
       {error ? (
-        <Text style={styles.errorText}>{error}</Text>
+        <Text style={[styles.errorText, { color: activeColors.danger }]}>
+          {error}
+        </Text>
       ) : helperText ? (
-        <Text style={styles.helperText}>{helperText}</Text>
+        <Text style={[styles.helperText, { color: activeColors.textMuted }]}>
+          {helperText}
+        </Text>
       ) : null}
     </View>
   );
@@ -81,16 +102,13 @@ const styles = StyleSheet.create({
   },
   label: {
     ...Typography.caption,
-    color: Colors.dark.textSecondary,
     fontWeight: '500',
     marginBottom: Spacing.xs + 2,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#111114',
     borderWidth: 1,
-    borderColor: Colors.dark.border,
     borderRadius: Radius.md,
     minHeight: 48,
     paddingHorizontal: Spacing.md,
@@ -98,16 +116,8 @@ const styles = StyleSheet.create({
   leftIcon: {
     marginRight: Spacing.sm + 2,
   },
-  inputWrapperFocused: {
-    borderColor: Colors.dark.borderFocus,
-    backgroundColor: Colors.dark.surfaceElevated,
-  },
-  inputWrapperError: {
-    borderColor: Colors.dark.danger,
-  },
   input: {
     flex: 1,
-    color: Colors.dark.text,
     ...Typography.body,
     paddingVertical: 10,
   },
@@ -118,19 +128,12 @@ const styles = StyleSheet.create({
   rightIcon: {
     paddingLeft: Spacing.sm,
   },
-  toggleText: {
-    ...Typography.caption,
-    color: Colors.dark.textSecondary,
-    fontWeight: '500',
-  },
   errorText: {
     ...Typography.caption,
-    color: Colors.dark.danger,
     marginTop: Spacing.xs,
   },
   helperText: {
     ...Typography.caption,
-    color: Colors.dark.textMuted,
     marginTop: Spacing.xs,
   },
 });

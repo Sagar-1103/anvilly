@@ -7,7 +7,7 @@ export default function AuthLayout() {
       screenOptions={{
         headerShown: false,
         gestureEnabled: false,
-        contentStyle: { backgroundColor: Colors.light.background },
+        contentStyle: { backgroundColor: Colors.dark.background },
         animation: 'slide_from_right',
       }}
     />

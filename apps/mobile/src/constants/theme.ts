@@ -23,7 +23,29 @@ export const HeaderHorizonLocations = [
   1,
 ] as const;
 
-export const Colors = {
+export type ThemePalette = {
+  background: string;
+  surface: string;
+  surfaceElevated: string;
+  surfaceHover: string;
+  border: string;
+  borderFocus: string;
+  primary: string;
+  primaryText: string;
+  secondaryButton: string;
+  text: string;
+  textSecondary: string;
+  textMuted: string;
+  danger: string;
+  dangerBg: string;
+  dangerBorder: string;
+  success: string;
+  successBg: string;
+  accentBlue: string;
+  accentAmber: string;
+};
+
+export const Colors: { dark: ThemePalette; light: ThemePalette } = {
   dark: {
     background: '#111114',
     surface: '#1A1A1E',
@@ -45,27 +67,27 @@ export const Colors = {
     accentBlue: '#60A5FA',
     accentAmber: '#E58D35',
   },
-  // Unified dark theme across light/dark keys for seamless compatibility
+  // High-contrast clean light mode for post-auth screens
   light: {
-    background: '#111114',
-    surface: '#1A1A1E',
-    surfaceElevated: '#222228',
-    surfaceHover: '#27272E',
-    border: '#2A2A32',
-    borderFocus: '#4B6B82',
-    primary: '#F4F4F5',
-    primaryText: '#111114',
-    secondaryButton: '#242429',
-    text: '#F4F4F5',
-    textSecondary: '#A1A1AA',
-    textMuted: '#71717A',
-    danger: '#F87171',
-    dangerBg: 'rgba(239, 68, 68, 0.12)',
-    dangerBorder: 'rgba(239, 68, 68, 0.28)',
-    success: '#4ADE80',
-    successBg: 'rgba(74, 222, 128, 0.12)',
-    accentBlue: '#60A5FA',
-    accentAmber: '#E58D35',
+    background: '#F8F8FA',
+    surface: '#FFFFFF',
+    surfaceElevated: '#F0F0F4',
+    surfaceHover: '#E8E8EE',
+    border: '#E2E2E6',
+    borderFocus: '#18181B',
+    primary: '#18181B',
+    primaryText: '#FFFFFF',
+    secondaryButton: '#E4E4E7',
+    text: '#09090B',
+    textSecondary: '#64748B',
+    textMuted: '#94A3B8',
+    danger: '#EF4444',
+    dangerBg: 'rgba(239, 68, 68, 0.08)',
+    dangerBorder: 'rgba(239, 68, 68, 0.2)',
+    success: '#16A34A',
+    successBg: 'rgba(22, 163, 74, 0.08)',
+    accentBlue: '#2563EB',
+    accentAmber: '#D97706',
   },
 } as const;
 

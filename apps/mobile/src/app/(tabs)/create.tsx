@@ -25,10 +25,12 @@ import {
 } from 'lucide-react-native';
 import { useProjectStore } from '../../stores/project-store';
 import type { Template, UserCredential } from '../../types/project';
-import { Colors, Radius, Spacing, Typography } from '../../constants/theme';
+import { Radius, Spacing, Typography } from '../../constants/theme';
+import { useTheme } from '../../hooks/use-theme';
 
 export default function CreateProjectScreen() {
   const { credentials, fetchCredentials, createProject } = useProjectStore();
+  const { colors, isDark } = useTheme();
 
   const [prompt, setPrompt] = useState('');
   const [template, setTemplate] = useState<Template>('bun_react_shadcn');
@@ -83,8 +85,11 @@ export default function CreateProjectScreen() {
   const canSend = prompt.trim().length > 0 && !creating;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <StatusBar style="light" />
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top']}
+    >
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
@@ -94,42 +99,74 @@ export default function CreateProjectScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <Text style={styles.title}>Prompt</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.text }]}>Prompt</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Describe your app to spin up an isolated sandbox.
             </Text>
           </View>
 
           {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
+            <View
+              style={[
+                styles.errorBox,
+                {
+                  backgroundColor: colors.dangerBg,
+                  borderColor: colors.dangerBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.errorText, { color: colors.danger }]}>
+                {error}
+              </Text>
             </View>
           ) : null}
 
-          {/* Lightbox-style Dark Command Prompt Box */}
-          <View style={styles.promptBox}>
+          {/* Command Prompt Box */}
+          <View
+            style={[
+              styles.promptBox,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             {/* Top Context / Platform Pills */}
             <View style={styles.contextRow}>
               <Pressable
                 onPress={() => setTemplate('bun_react_shadcn')}
                 style={[
                   styles.contextPill,
-                  template === 'bun_react_shadcn' && styles.contextPillActive,
+                  {
+                    backgroundColor:
+                      template === 'bun_react_shadcn'
+                        ? colors.primary
+                        : colors.surfaceElevated,
+                    borderColor:
+                      template === 'bun_react_shadcn'
+                        ? colors.primary
+                        : colors.border,
+                  },
                 ]}
               >
                 <Globe
                   size={12}
                   color={
                     template === 'bun_react_shadcn'
-                      ? Colors.dark.text
-                      : Colors.dark.textMuted
+                      ? colors.primaryText
+                      : colors.textMuted
                   }
                 />
                 <Text
                   style={[
                     styles.contextPillText,
-                    template === 'bun_react_shadcn' && {
-                      color: Colors.dark.text,
+                    {
+                      color:
+                        template === 'bun_react_shadcn'
+                          ? colors.primaryText
+                          : colors.textSecondary,
+                      fontWeight:
+                        template === 'bun_react_shadcn' ? '600' : '500',
                     },
                   ]}
                 >
@@ -141,27 +178,40 @@ export default function CreateProjectScreen() {
                 onPress={() => setTemplate('node_react_native_expo')}
                 style={[
                   styles.contextPill,
-                  template === 'node_react_native_expo' &&
-                    styles.contextPillActive,
+                  {
+                    backgroundColor:
+                      template === 'node_react_native_expo'
+                        ? colors.primary
+                        : colors.surfaceElevated,
+                    borderColor:
+                      template === 'node_react_native_expo'
+                        ? colors.primary
+                        : colors.border,
+                  },
                 ]}
               >
                 <Smartphone
                   size={12}
                   color={
                     template === 'node_react_native_expo'
-                      ? Colors.dark.text
-                      : Colors.dark.textMuted
+                      ? colors.primaryText
+                      : colors.textMuted
                   }
                 />
                 <Text
                   style={[
                     styles.contextPillText,
-                    template === 'node_react_native_expo' && {
-                      color: Colors.dark.text,
+                    {
+                      color:
+                        template === 'node_react_native_expo'
+                          ? colors.primaryText
+                          : colors.textSecondary,
+                      fontWeight:
+                        template === 'node_react_native_expo' ? '600' : '500',
                     },
                   ]}
                 >
-                  @ expo
+                  @ mobile
                 </Text>
               </Pressable>
             </View>
@@ -174,9 +224,9 @@ export default function CreateProjectScreen() {
                 setPrompt(t);
               }}
               placeholder="Plan, search, build anything..."
-              placeholderTextColor={Colors.dark.textMuted}
+              placeholderTextColor={colors.textMuted}
               multiline
-              style={styles.promptInput}
+              style={[styles.promptInput, { color: colors.text }]}
             />
 
             {/* Bottom Toolbar Inside Prompt Box */}
@@ -185,16 +235,23 @@ export default function CreateProjectScreen() {
                 onPress={() => setShowModelModal(true)}
                 style={({ pressed }) => [
                   styles.agentChip,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
                   pressed && { opacity: 0.75 },
                 ]}
               >
-                <Sparkles size={13} color={Colors.dark.textSecondary} />
-                <Text style={styles.agentChipText} numberOfLines={1}>
+                <Sparkles size={13} color={colors.textSecondary} />
+                <Text
+                  style={[styles.agentChipText, { color: colors.text }]}
+                  numberOfLines={1}
+                >
                   {selectedCred
                     ? selectedCred.model || selectedCred.provider
                     : 'Agent'}
                 </Text>
-                <ChevronDown size={13} color={Colors.dark.textSecondary} />
+                <ChevronDown size={13} color={colors.textSecondary} />
               </Pressable>
 
               <Pressable
@@ -202,16 +259,27 @@ export default function CreateProjectScreen() {
                 disabled={!canSend}
                 style={({ pressed }) => [
                   styles.sendBtn,
-                  !canSend && styles.sendBtnDisabled,
-                  pressed && canSend && { opacity: 0.85, transform: [{ scale: 0.96 }] },
+                  {
+                    backgroundColor: canSend
+                      ? colors.primary
+                      : colors.surfaceElevated,
+                  },
+                  pressed &&
+                    canSend && {
+                      opacity: 0.85,
+                      transform: [{ scale: 0.96 }],
+                    },
                 ]}
               >
                 {creating ? (
-                  <ActivityIndicator size="small" color={Colors.dark.primaryText} />
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.primaryText}
+                  />
                 ) : (
                   <ArrowUp
                     size={18}
-                    color={canSend ? Colors.dark.primaryText : Colors.dark.textMuted}
+                    color={canSend ? colors.primaryText : colors.textMuted}
                     strokeWidth={2.2}
                   />
                 )}
@@ -219,7 +287,7 @@ export default function CreateProjectScreen() {
             </View>
           </View>
 
-          <Text style={styles.helperNote}>
+          <Text style={[styles.helperNote, { color: colors.textMuted }]}>
             {template === 'bun_react_shadcn'
               ? 'Target: React 19 + Bun + Tailwind CSS + shadcn/ui'
               : 'Target: React Native + Expo SDK 54 + Expo Router'}
@@ -239,10 +307,20 @@ export default function CreateProjectScreen() {
             style={styles.modalBackdrop}
             onPress={() => setShowModelModal(false)}
           />
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Select API key & model</Text>
+          <View
+            style={[
+              styles.modalSheet,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.modalTitle, { color: colors.text }]}>
+              Select API key & model
+            </Text>
             {credentials.length === 0 ? (
-              <Text style={styles.emptyCredsText}>
+              <Text style={[styles.emptyCredsText, { color: colors.textSecondary }]}>
                 No active API keys found. Configure an API key in Account Settings on the web app.
               </Text>
             ) : (
@@ -257,20 +335,27 @@ export default function CreateProjectScreen() {
                     }}
                     style={[
                       styles.credRow,
-                      isSelected && styles.credRowActive,
+                      {
+                        backgroundColor: isSelected
+                          ? colors.surfaceElevated
+                          : colors.background,
+                        borderColor: isSelected
+                          ? colors.primary
+                          : colors.border,
+                      },
                     ]}
                   >
                     <View>
-                      <Text style={styles.credProvider}>
+                      <Text style={[styles.credProvider, { color: colors.text }]}>
                         {cred.provider}
                         {cred.label ? ` (${cred.label})` : ''}
                       </Text>
-                      <Text style={styles.credModel}>
+                      <Text style={[styles.credModel, { color: colors.textSecondary }]}>
                         {cred.model || 'Default model'} · {cred.keyPreview}
                       </Text>
                     </View>
                     {isSelected && (
-                      <Check size={16} color={Colors.dark.primary} strokeWidth={2.2} />
+                      <Check size={16} color={colors.primary} strokeWidth={2.2} />
                     )}
                   </Pressable>
                 );
@@ -286,7 +371,6 @@ export default function CreateProjectScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.dark.background,
   },
   scrollContent: {
     flexGrow: 1,
@@ -298,30 +382,23 @@ const styles = StyleSheet.create({
   },
   title: {
     ...Typography.title,
-    color: Colors.dark.text,
   },
   subtitle: {
     ...Typography.body,
     fontSize: 14,
-    color: Colors.dark.textSecondary,
     marginTop: 4,
   },
   errorBox: {
-    backgroundColor: Colors.dark.dangerBg,
     borderWidth: 1,
-    borderColor: Colors.dark.dangerBorder,
     borderRadius: Radius.md,
     padding: Spacing.md,
     marginBottom: Spacing.md,
   },
   errorText: {
     ...Typography.caption,
-    color: Colors.dark.danger,
   },
   promptBox: {
-    backgroundColor: Colors.dark.surface,
     borderWidth: 1,
-    borderColor: Colors.dark.borderFocus,
     borderRadius: Radius.xl,
     padding: Spacing.md,
     minHeight: 190,
@@ -336,25 +413,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: Colors.dark.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: Radius.full,
   },
-  contextPillActive: {
-    borderColor: Colors.dark.borderFocus,
-    backgroundColor: Colors.dark.surfaceHover,
-  },
   contextPillText: {
     fontSize: 12,
     fontWeight: '500',
-    color: Colors.dark.textMuted,
   },
   promptInput: {
     ...Typography.body,
-    color: Colors.dark.text,
     minHeight: 88,
     textAlignVertical: 'top',
     marginVertical: Spacing.xs,
@@ -369,9 +438,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: Colors.dark.surfaceElevated,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: Radius.full,
@@ -380,22 +447,16 @@ const styles = StyleSheet.create({
   agentChipText: {
     fontSize: 12.5,
     fontWeight: '500',
-    color: Colors.dark.textSecondary,
   },
   sendBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: Colors.dark.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendBtnDisabled: {
-    backgroundColor: Colors.dark.surfaceElevated,
-  },
   helperNote: {
     fontSize: 12,
-    color: Colors.dark.textMuted,
     marginTop: Spacing.md,
     textAlign: 'center',
   },
@@ -405,27 +466,23 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.6)',
+    backgroundColor: 'rgba(9, 9, 11, 0.55)',
   },
   modalSheet: {
-    backgroundColor: Colors.dark.surface,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
-    borderColor: Colors.dark.border,
     padding: Spacing.lg,
     paddingBottom: Platform.OS === 'ios' ? 36 : Spacing.lg,
     gap: Spacing.sm,
   },
   modalTitle: {
     ...Typography.subtitle,
-    color: Colors.dark.text,
     marginBottom: Spacing.xs,
   },
   emptyCredsText: {
     ...Typography.body,
     fontSize: 14,
-    color: Colors.dark.textSecondary,
     paddingVertical: Spacing.md,
   },
   credRow: {
@@ -435,22 +492,14 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
-    borderColor: Colors.dark.border,
-    backgroundColor: Colors.dark.background,
-  },
-  credRowActive: {
-    borderColor: Colors.dark.borderFocus,
-    backgroundColor: Colors.dark.surfaceElevated,
   },
   credProvider: {
     ...Typography.subtitle,
     fontSize: 14.5,
-    color: Colors.dark.text,
     textTransform: 'capitalize',
   },
   credModel: {
     fontSize: 12,
-    color: Colors.dark.textSecondary,
     marginTop: 2,
   },
 });

@@ -12,7 +12,8 @@ import { X } from 'lucide-react-native';
 import type { Project } from '../../types/project';
 import { Button } from '../ui/button';
 import { TextInput } from '../ui/text-input';
-import { Colors, Radius, Spacing, Typography } from '../../constants/theme';
+import { Radius, Spacing, Typography } from '../../constants/theme';
+import { useTheme } from '../../hooks/use-theme';
 
 interface ProjectEditModalProps {
   project: Project | null;
@@ -25,6 +26,7 @@ export function ProjectEditModal({
   onClose,
   onSave,
 }: ProjectEditModalProps) {
+  const { colors } = useTheme();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
@@ -69,15 +71,27 @@ export function ProjectEditModal({
         style={styles.overlay}
       >
         <Pressable style={styles.backdrop} onPress={onClose} />
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.header}>
-            <Text style={styles.title}>Edit project</Text>
+            <Text style={[styles.title, { color: colors.text }]}>Edit project</Text>
             <Pressable onPress={onClose} hitSlop={10}>
-              <X size={20} color={Colors.light.textSecondary} />
+              <X size={20} color={colors.textSecondary} />
             </Pressable>
           </View>
 
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          {error ? (
+            <Text style={[styles.errorText, { color: colors.danger }]}>
+              {error}
+            </Text>
+          ) : null}
 
           <TextInput
             label="Title"
@@ -125,14 +139,12 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(9, 9, 11, 0.45)',
+    backgroundColor: 'rgba(9, 9, 11, 0.55)',
   },
   sheet: {
-    backgroundColor: Colors.light.background,
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
-    borderColor: Colors.light.border,
     padding: Spacing.lg,
     paddingBottom: Platform.OS === 'ios' ? 36 : Spacing.lg,
   },
@@ -145,11 +157,9 @@ const styles = StyleSheet.create({
   title: {
     ...Typography.subtitle,
     fontSize: 18,
-    color: Colors.light.text,
   },
   errorText: {
     ...Typography.caption,
-    color: Colors.light.danger,
     marginBottom: Spacing.sm,
   },
   actions: {

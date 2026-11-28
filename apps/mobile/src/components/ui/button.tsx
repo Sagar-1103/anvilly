@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Colors, Radius, Typography, Spacing } from '../../constants/theme';
+import { useTheme } from '../../hooks/use-theme';
 
 interface ButtonProps {
   title: string;
@@ -21,6 +22,7 @@ interface ButtonProps {
   style?: ViewStyle;
   textStyle?: TextStyle;
   icon?: React.ReactNode;
+  themeOverride?: 'light' | 'dark';
 }
 
 export function Button({
@@ -33,7 +35,15 @@ export function Button({
   style,
   textStyle,
   icon,
+  themeOverride,
 }: ButtonProps) {
+  const { colors: contextColors, isDark: contextIsDark } = useTheme();
+
+  const activeColors = themeOverride
+    ? Colors[themeOverride]
+    : contextColors;
+  const isDark = themeOverride ? themeOverride === 'dark' : contextIsDark;
+
   const handlePress = () => {
     if (disabled || loading) return;
     if (Platform.OS !== 'web') {
@@ -51,6 +61,60 @@ export function Button({
 
   const isDisabled = disabled || loading;
 
+  const getVariantStyle = () => {
+    if (isPrimary) {
+      if (isDisabled) {
+        return {
+          backgroundColor: isDark ? '#202026' : '#E2E2E6',
+          borderWidth: 1,
+          borderColor: isDark ? '#2A2A32' : '#D1D1D6',
+        };
+      }
+      return {
+        backgroundColor: activeColors.primary,
+      };
+    }
+    if (isSecondary) {
+      return {
+        backgroundColor: activeColors.secondaryButton,
+        borderWidth: 1,
+        borderColor: activeColors.border,
+      };
+    }
+    if (isGhost) {
+      return {
+        backgroundColor: 'transparent',
+      };
+    }
+    if (isDanger) {
+      return {
+        backgroundColor: activeColors.dangerBg,
+        borderWidth: 1,
+        borderColor: activeColors.dangerBorder,
+      };
+    }
+    return {};
+  };
+
+  const getTextStyle = () => {
+    if (isPrimary) {
+      if (isDisabled) {
+        return { color: activeColors.textMuted };
+      }
+      return { color: activeColors.primaryText };
+    }
+    if (isSecondary) {
+      return { color: activeColors.text };
+    }
+    if (isGhost) {
+      return { color: activeColors.textSecondary };
+    }
+    if (isDanger) {
+      return { color: activeColors.danger };
+    }
+    return { color: activeColors.text };
+  };
+
   return (
     <Pressable
       onPress={handlePress}
@@ -58,10 +122,7 @@ export function Button({
       style={({ pressed }) => [
         styles.base,
         styles[size],
-        isPrimary && (isDisabled ? styles.primaryDisabled : styles.primary),
-        isSecondary && styles.secondary,
-        isGhost && styles.ghost,
-        isDanger && styles.danger,
+        getVariantStyle(),
         pressed && !isDisabled && styles.pressed,
         !isPrimary && isDisabled && styles.disabled,
         style,
@@ -70,7 +131,7 @@ export function Button({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={isPrimary ? Colors.dark.primaryText : Colors.dark.text}
+          color={isPrimary ? activeColors.primaryText : activeColors.text}
         />
       ) : (
         <>
@@ -78,10 +139,7 @@ export function Button({
           <Text
             style={[
               styles.textBase,
-              isPrimary && (isDisabled ? styles.textPrimaryDisabled : styles.textPrimary),
-              isSecondary && styles.textSecondary,
-              isGhost && styles.textGhost,
-              isDanger && styles.textDanger,
+              getTextStyle(),
               size === 'sm' && styles.textSm,
               size === 'lg' && styles.textLg,
               icon ? { marginLeft: Spacing.sm } : null,
@@ -119,27 +177,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     minHeight: 52,
   },
-  primary: {
-    backgroundColor: Colors.dark.primary,
-  },
-  primaryDisabled: {
-    backgroundColor: '#202026',
-    borderWidth: 1,
-    borderColor: '#2A2A32',
-  },
-  secondary: {
-    backgroundColor: Colors.dark.secondaryButton,
-    borderWidth: 1,
-    borderColor: Colors.dark.border,
-  },
-  ghost: {
-    backgroundColor: 'transparent',
-  },
-  danger: {
-    backgroundColor: Colors.dark.dangerBg,
-    borderWidth: 1,
-    borderColor: Colors.dark.dangerBorder,
-  },
   pressed: {
     opacity: 0.85,
     transform: [{ scale: 0.99 }],
@@ -151,21 +188,6 @@ const styles = StyleSheet.create({
     ...Typography.subtitle,
     fontSize: 15,
     fontWeight: '600',
-  },
-  textPrimary: {
-    color: Colors.dark.primaryText,
-  },
-  textPrimaryDisabled: {
-    color: Colors.dark.textMuted,
-  },
-  textSecondary: {
-    color: Colors.dark.text,
-  },
-  textGhost: {
-    color: Colors.dark.textSecondary,
-  },
-  textDanger: {
-    color: Colors.dark.danger,
   },
   textSm: {
     fontSize: 13,
