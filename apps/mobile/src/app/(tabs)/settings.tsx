@@ -9,6 +9,7 @@ import {
   Platform,
   TextInput as NativeTextInput,
   ActivityIndicator,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -18,6 +19,7 @@ import {
   LogOut,
   Trash2,
   ChevronRight,
+  ChevronLeft,
   Check,
   X,
   Plus,
@@ -34,51 +36,14 @@ import { Radius, Spacing } from '../../constants/theme';
 import type { ThemeMode } from '../../stores/theme-store';
 import { AppAlert } from '../../components/ui/AppAlert';
 import type { AppAlertConfig } from '../../components/ui/AppAlert';
-
-interface ProviderOption {
-  id: string;
-  name: string;
-  defaultModel: string;
-  placeholder: string;
-  models: Array<{ id: string; name: string }>;
-}
-
-const PROVIDERS: ProviderOption[] = [
-  {
-    id: 'openai',
-    name: 'OpenAI',
-    defaultModel: 'gpt-4o',
-    placeholder: 'sk-proj-... or sk-...',
-    models: [
-      { id: 'gpt-4o', name: 'GPT-4o (Flagship)' },
-      { id: 'gpt-4o-mini', name: 'GPT-4o Mini' },
-      { id: 'o3-mini', name: 'o3-mini (Reasoning)' },
-    ],
-  },
-  {
-    id: 'deepseek',
-    name: 'DeepSeek',
-    defaultModel: 'deepseek-chat',
-    placeholder: 'sk-...',
-    models: [
-      { id: 'deepseek-chat', name: 'DeepSeek-V3' },
-      { id: 'deepseek-flash', name: 'DeepSeek Flash' },
-      { id: 'deepseek-reasoner', name: 'DeepSeek-R1' },
-    ],
-  },
-  {
-    id: 'openrouter',
-    name: 'OpenRouter',
-    defaultModel: 'deepseek/deepseek-chat',
-    placeholder: 'sk-or-...',
-    models: [
-      { id: 'deepseek/deepseek-chat', name: 'DeepSeek V3' },
-      { id: 'anthropic/claude-sonnet-4.5', name: 'Claude Sonnet 4.5' },
-      { id: 'google/gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
-      { id: 'meta-llama/llama-3.3-70b-instruct', name: 'Llama 3.3 70B' },
-    ],
-  },
-];
+import { ModelSelectorList } from '../../components/ui/ModelSelectorList';
+import {
+  PROVIDERS,
+  ProviderOption,
+  getProviderConfig,
+  getProviderDisplayName,
+  getProviderDefaultModel,
+} from '../../constants/providers';
 
 export default function SettingsScreen() {
   const { user, logout } = useAuthStore();
@@ -87,6 +52,10 @@ export default function SettingsScreen() {
     fetchCredentials,
     addCredential,
     deleteCredential,
+    activeProvider,
+    activeModel,
+    setActiveProvider,
+    setActiveModel,
   } = useProjectStore();
 
   const { colors, isDark, themeMode, setThemeMode } = useTheme();
@@ -94,8 +63,9 @@ export default function SettingsScreen() {
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
 
-  // Key Vault Modal State
-  const [activeTab, setActiveTab] = useState<'list' | 'add'>('list');
+  // Key Vault Modal State (matches Create screen views)
+  const [modalView, setModalView] = useState<'picker' | 'vault' | 'add'>('picker');
+  const [pickerProvider, setPickerProvider] = useState<string>('openai');
   const [selectedProvider, setSelectedProvider] = useState('openai');
   const [selectedModel, setSelectedModel] = useState('gpt-4o');
   const [apiKeyInput, setApiKeyInput] = useState('');
@@ -108,6 +78,12 @@ export default function SettingsScreen() {
   useEffect(() => {
     fetchCredentials();
   }, [fetchCredentials]);
+
+  useEffect(() => {
+    if (activeProvider) {
+      setPickerProvider(activeProvider);
+    }
+  }, [activeProvider]);
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {
@@ -122,11 +98,34 @@ export default function SettingsScreen() {
     setThemeMode(mode);
   };
 
-  const handleOpenKeysModal = () => {
+  const handleOpenKeysModal = (view: 'picker' | 'vault' | 'add' = 'picker') => {
     triggerHaptic();
     setModalError(null);
-    setActiveTab(credentials.length === 0 ? 'add' : 'list');
+    if (credentials.length === 0) {
+      setModalView('add');
+      setSelectedProvider('openai');
+      setSelectedModel(getProviderDefaultModel('openai'));
+    } else {
+      setModalView(view);
+      setPickerProvider(activeProvider || credentials[0].provider);
+    }
     setShowKeysModal(true);
+  };
+
+  const handleSelectPickerProvider = (pId: string) => {
+    triggerHaptic();
+    setPickerProvider(pId);
+    const matchingCred = credentials.find((c) => c.provider === pId);
+    if (matchingCred) {
+      setActiveProvider(pId);
+      setActiveModel(matchingCred.model || getProviderDefaultModel(pId));
+    }
+  };
+
+  const handleSelectModel = (modelId: string) => {
+    triggerHaptic();
+    setActiveModel(modelId);
+    setShowKeysModal(false);
   };
 
   const handleProviderChange = (providerId: string) => {
@@ -157,7 +156,10 @@ export default function SettingsScreen() {
       triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
       setApiKeyInput('');
       setLabelInput('');
-      setActiveTab('list');
+      setActiveProvider(selectedProvider);
+      setActiveModel(selectedModel || getProviderDefaultModel(selectedProvider));
+      setPickerProvider(selectedProvider);
+      setShowKeysModal(false);
     } catch (err: any) {
       setModalError(err.message || 'Failed to save key to vault');
     } finally {
@@ -220,6 +222,9 @@ export default function SettingsScreen() {
   const userName = user?.email?.split('@')[0] || 'Developer';
   const currentProviderConfig =
     PROVIDERS.find((p) => p.id === selectedProvider) || PROVIDERS[0];
+  const selectedCredForPicker = credentials.find(
+    (c) => c.provider === pickerProvider
+  );
 
   return (
     <SafeAreaView
@@ -298,7 +303,7 @@ export default function SettingsScreen() {
           >
             {/* API Key Vault Row */}
             <Pressable
-              onPress={handleOpenKeysModal}
+              onPress={() => handleOpenKeysModal('picker')}
               style={({ pressed }) => [
                 styles.itemRow,
                 pressed && { backgroundColor: colors.surfaceHover },
@@ -317,10 +322,12 @@ export default function SettingsScreen() {
               </View>
               <View style={styles.itemTextWrap}>
                 <Text style={[styles.itemTitle, { color: colors.text }]}>
-                  API Key Vault
+                  AI Model & API Keys
                 </Text>
                 <Text style={[styles.itemSubtitle, { color: colors.textMuted }]}>
-                  OpenAI, DeepSeek, OpenRouter
+                  {credentials.length > 0
+                    ? `${getProviderDisplayName(activeProvider)} · ${activeModel}`
+                    : 'OpenAI, DeepSeek, OpenRouter'}
                 </Text>
               </View>
               <View style={styles.itemRight}>
@@ -560,14 +567,19 @@ export default function SettingsScreen() {
       {/* App Alert */}
       <AppAlert config={appAlert} onDismiss={() => setAppAlert(null)} />
 
-      {/* API Key Vault Modal */}
+      {/* ======================================================== */}
+      {/* NATIVE MOBILE MODEL & VAULT MODAL */}
+      {/* ======================================================== */}
       <Modal
         visible={showKeysModal}
         transparent
         animationType="slide"
         onRequestClose={() => setShowKeysModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
           <Pressable
             style={styles.modalBackdrop}
             onPress={() => setShowKeysModal(false)}
@@ -581,18 +593,37 @@ export default function SettingsScreen() {
               },
             ]}
           >
+            {/* Native Top Drag Handle */}
+            <View style={styles.dragHandleWrap}>
+              <View
+                style={[
+                  styles.dragHandle,
+                  { backgroundColor: colors.border },
+                ]}
+              />
+            </View>
+
             {/* Header */}
             <View style={styles.modalHeader}>
-              <View>
+              <View style={styles.modalHeaderTitleWrap}>
                 <Text style={[styles.modalTitle, { color: colors.text }]}>
-                  API Key Vault
+                  {modalView === 'picker'
+                    ? 'AI Model & Provider'
+                    : modalView === 'vault'
+                    ? 'API Key Vault'
+                    : 'Add API Key'}
                 </Text>
                 <Text
                   style={[styles.modalSubtitle, { color: colors.textSecondary }]}
                 >
-                  Bring your own AI provider keys
+                  {modalView === 'picker'
+                    ? 'Choose your active AI provider and model'
+                    : modalView === 'vault'
+                    ? 'Manage your encrypted provider keys'
+                    : `Enter your ${getProviderDisplayName(selectedProvider)} API key`}
                 </Text>
               </View>
+
               <Pressable
                 onPress={() => setShowKeysModal(false)}
                 hitSlop={10}
@@ -605,219 +636,367 @@ export default function SettingsScreen() {
               </Pressable>
             </View>
 
-            {/* Tabs */}
-            <View
-              style={[
-                styles.tabsRow,
-                { backgroundColor: colors.surfaceElevated },
-              ]}
+            {/* Modal Body */}
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.modalScrollContent}
             >
-              <Pressable
-                onPress={() => {
-                  triggerHaptic();
-                  setActiveTab('list');
-                  setModalError(null);
-                }}
-                style={[
-                  styles.tabButton,
-                  activeTab === 'list' && {
-                    backgroundColor: colors.surface,
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 1 },
-                    shadowOpacity: isDark ? 0.3 : 0.08,
-                    shadowRadius: 2,
-                    elevation: 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabButtonText,
-                    {
-                      color:
-                        activeTab === 'list'
-                          ? colors.text
-                          : colors.textSecondary,
-                      fontWeight: activeTab === 'list' ? '600' : '500',
-                    },
-                  ]}
-                >
-                  Saved Keys ({credentials.length})
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => {
-                  triggerHaptic();
-                  setActiveTab('add');
-                  setModalError(null);
-                }}
-                style={[
-                  styles.tabButton,
-                  activeTab === 'add' && {
-                    backgroundColor: colors.surface,
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 1 },
-                    shadowOpacity: isDark ? 0.3 : 0.08,
-                    shadowRadius: 2,
-                    elevation: 1,
-                  },
-                ]}
-              >
-                <Plus
-                  size={13}
-                  color={
-                    activeTab === 'add'
-                      ? colors.text
-                      : colors.textSecondary
-                  }
-                  strokeWidth={2.2}
-                />
-                <Text
-                  style={[
-                    styles.tabButtonText,
-                    {
-                      color:
-                        activeTab === 'add'
-                          ? colors.text
-                          : colors.textSecondary,
-                      fontWeight: activeTab === 'add' ? '600' : '500',
-                    },
-                  ]}
-                >
-                  Add Key
-                </Text>
-              </Pressable>
-            </View>
-
-            {modalError && (
-              <View
-                style={[
-                  styles.modalErrorBox,
-                  {
-                    backgroundColor: colors.dangerBg,
-                    borderColor: colors.dangerBorder,
-                  },
-                ]}
-              >
-                <Text
-                  style={[styles.modalErrorText, { color: colors.danger }]}
-                >
-                  {modalError}
-                </Text>
-              </View>
-            )}
-
-            {/* TAB 1: Saved Keys List */}
-            {activeTab === 'list' ? (
-              <ScrollView style={styles.modalBody}>
-                {credentials.length === 0 ? (
+              {/* VIEW 1: MODEL & PROVIDER PICKER */}
+              {modalView === 'picker' && (
+                <View style={styles.tabContentBlock}>
+                  {/* Provider Segmented Switcher */}
                   <View
                     style={[
-                      styles.emptyVaultCard,
-                      {
-                        backgroundColor: colors.background,
-                        borderColor: colors.border,
-                      },
+                      styles.providerSegmentTrack,
+                      { backgroundColor: colors.surfaceElevated },
                     ]}
                   >
-                    <View
-                      style={[
-                        styles.emptyVaultIcon,
-                        {
-                          backgroundColor: colors.surfaceElevated,
-                          borderColor: colors.border,
-                        },
-                      ]}
-                    >
-                      <Key
-                        size={20}
-                        color={colors.textMuted}
-                        strokeWidth={1.6}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.emptyVaultTitle,
-                        { color: colors.text },
-                      ]}
-                    >
-                      No API keys saved yet
-                    </Text>
-                    <Text
-                      style={[
-                        styles.emptyVaultDesc,
-                        { color: colors.textMuted },
-                      ]}
-                    >
-                      Add your OpenAI, DeepSeek, or OpenRouter key to generate
-                      cloud sandboxes from mobile.
-                    </Text>
-                    <Pressable
-                      onPress={() => {
-                        triggerHaptic();
-                        setActiveTab('add');
-                      }}
-                      style={[
-                        styles.emptyAddBtn,
-                        { backgroundColor: colors.primary },
-                      ]}
-                    >
-                      <Plus
-                        size={15}
-                        color={colors.primaryText}
-                        strokeWidth={2}
-                      />
-                      <Text
+                    {PROVIDERS.map((p) => {
+                      const isSelected = pickerProvider === p.id;
+                      const hasKey = credentials.some((c) => c.provider === p.id);
+                      return (
+                        <Pressable
+                          key={p.id}
+                          onPress={() => handleSelectPickerProvider(p.id)}
+                          style={[
+                            styles.providerSegmentBtn,
+                            isSelected && [
+                              styles.providerSegmentBtnActive,
+                              {
+                                backgroundColor: colors.surface,
+                                shadowColor: '#000000',
+                                shadowOffset: { width: 0, height: 1 },
+                                shadowOpacity: isDark ? 0.35 : 0.08,
+                                shadowRadius: 2,
+                                elevation: 1,
+                              },
+                            ],
+                          ]}
+                        >
+                          <View style={styles.segmentTextRow}>
+                            <Text
+                              style={[
+                                styles.providerSegmentText,
+                                {
+                                  color: isSelected
+                                    ? colors.text
+                                    : colors.textSecondary,
+                                  fontWeight: isSelected ? '600' : '500',
+                                },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {p.name}
+                            </Text>
+                            {hasKey && (
+                              <View
+                                style={[
+                                  styles.keyDot,
+                                  { backgroundColor: colors.success },
+                                ]}
+                              />
+                            )}
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {/* Active Key / Status Info */}
+                  {selectedCredForPicker ? (
+                    <>
+                      <View
                         style={[
-                          styles.emptyAddBtnText,
-                          { color: colors.primaryText },
+                          styles.activeKeyPillRow,
+                          {
+                            backgroundColor: colors.background,
+                            borderColor: colors.border,
+                          },
                         ]}
                       >
-                        Add your first key
+                        <Key size={12} color={colors.textSecondary} />
+                        <Text
+                          style={[
+                            styles.activeKeyText,
+                            { color: colors.textSecondary },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          Key: {selectedCredForPicker.keyPreview}
+                          {selectedCredForPicker.label
+                            ? ` (${selectedCredForPicker.label})`
+                            : ''}
+                        </Text>
+                      </View>
+
+                      {/* Model List Header */}
+                      <Text
+                        style={[
+                          styles.fieldLabel,
+                          {
+                            color: colors.textSecondary,
+                            marginTop: Spacing.xs,
+                          },
+                        ]}
+                      >
+                        Select Model
                       </Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  credentials.map((cred) => (
+
+                      {/* Redesigned Responsive Model Selector List */}
+                      <ModelSelectorList
+                        providerId={pickerProvider}
+                        selectedModel={activeModel}
+                        onSelectModel={handleSelectModel}
+                        showCustomOption={true}
+                      />
+                    </>
+                  ) : (
+                    /* Provider missing key */
                     <View
-                      key={cred.id}
                       style={[
-                        styles.keyCard,
+                        styles.missingKeyCard,
                         {
                           backgroundColor: colors.background,
                           borderColor: colors.border,
                         },
                       ]}
                     >
-                      <View style={styles.keyTopRow}>
-                        <View style={styles.keyBadge}>
-                          <Text
-                            style={[
-                              styles.keyBadgeText,
-                              { color: colors.text },
-                            ]}
-                          >
-                            {cred.provider.toUpperCase()}
-                          </Text>
-                          {cred.label && (
+                      <View
+                        style={[
+                          styles.missingKeyIconBox,
+                          {
+                            backgroundColor: colors.surfaceElevated,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <Key
+                          size={18}
+                          color={colors.textMuted}
+                          strokeWidth={1.75}
+                        />
+                      </View>
+                      <Text
+                        style={[
+                          styles.missingKeyTitle,
+                          { color: colors.text },
+                        ]}
+                      >
+                        No {getProviderDisplayName(pickerProvider)} Key
+                      </Text>
+                      <Text
+                        style={[
+                          styles.missingKeyDesc,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Add an API key for {getProviderDisplayName(pickerProvider)} to unlock its models and spin up isolated sandboxes.
+                      </Text>
+                      <Pressable
+                        onPress={() => {
+                          triggerHaptic();
+                          setSelectedProvider(pickerProvider);
+                          setSelectedModel(getProviderDefaultModel(pickerProvider));
+                          setModalView('add');
+                        }}
+                        style={[
+                          styles.missingKeyAddBtn,
+                          { backgroundColor: colors.primary },
+                        ]}
+                      >
+                        <Plus
+                          size={14}
+                          color={colors.primaryText}
+                          strokeWidth={2.2}
+                        />
+                        <Text
+                          style={[
+                            styles.missingKeyAddBtnText,
+                            { color: colors.primaryText },
+                          ]}
+                        >
+                          Add {getProviderDisplayName(pickerProvider)} Key
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
+
+                  {/* Vault Footer Action */}
+                  <Pressable
+                    onPress={() => {
+                      triggerHaptic();
+                      setModalView('vault');
+                    }}
+                    style={styles.vaultFooterBtn}
+                  >
+                    <Key size={13} color={colors.textSecondary} />
+                    <Text
+                      style={[
+                        styles.vaultFooterText,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      Manage API Key Vault ({credentials.length})
+                    </Text>
+                    <ChevronRight
+                      size={13}
+                      color={colors.textSecondary}
+                      strokeWidth={2}
+                    />
+                  </Pressable>
+                </View>
+              )}
+
+              {/* VIEW 2: VAULT LIST */}
+              {modalView === 'vault' && (
+                <View style={styles.tabContentBlock}>
+                  <View style={styles.vaultHeaderRow}>
+                    <Text
+                      style={[
+                        styles.fieldLabel,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      Saved Provider Keys ({credentials.length})
+                    </Text>
+                    <Pressable
+                      onPress={() => {
+                        triggerHaptic();
+                        setSelectedProvider('openai');
+                        setSelectedModel(getProviderDefaultModel('openai'));
+                        setModalView('add');
+                      }}
+                      hitSlop={8}
+                      style={styles.vaultAddKeyLink}
+                    >
+                      <Plus size={13} color={colors.text} strokeWidth={2.2} />
+                      <Text
+                        style={[
+                          styles.vaultAddKeyLinkText,
+                          { color: colors.text },
+                        ]}
+                      >
+                        Add Key
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  {credentials.length === 0 ? (
+                    <View
+                      style={[
+                        styles.emptyVaultCard,
+                        {
+                          backgroundColor: colors.background,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Key size={20} color={colors.textMuted} strokeWidth={1.6} />
+                      <Text
+                        style={[
+                          styles.emptyVaultTitle,
+                          { color: colors.text },
+                        ]}
+                      >
+                        No API keys saved yet
+                      </Text>
+                      <Text
+                        style={[
+                          styles.emptyVaultDesc,
+                          { color: colors.textMuted },
+                        ]}
+                      >
+                        Add an API key from OpenAI, DeepSeek, or OpenRouter to forge apps.
+                      </Text>
+                      <Pressable
+                        onPress={() => {
+                          triggerHaptic();
+                          setModalView('add');
+                        }}
+                        style={[
+                          styles.emptyAddBtn,
+                          { backgroundColor: colors.primary },
+                        ]}
+                      >
+                        <Plus
+                          size={15}
+                          color={colors.primaryText}
+                          strokeWidth={2}
+                        />
+                        <Text
+                          style={[
+                            styles.emptyAddBtnText,
+                            { color: colors.primaryText },
+                          ]}
+                        >
+                          Add your first key
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    credentials.map((cred) => (
+                      <View
+                        key={cred.id}
+                        style={[
+                          styles.savedKeyItem,
+                          {
+                            backgroundColor: colors.background,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        <View style={styles.savedKeyLeft}>
+                          <View style={styles.savedKeyHeaderRow}>
                             <Text
                               style={[
-                                styles.keyLabelText,
-                                { color: colors.textSecondary },
+                                styles.savedKeyProvider,
+                                { color: colors.text },
                               ]}
                             >
-                              ({cred.label})
+                              {getProviderDisplayName(cred.provider).toUpperCase()}
+                            </Text>
+                            {cred.label && (
+                              <Text
+                                style={[
+                                  styles.savedKeyLabel,
+                                  { color: colors.textSecondary },
+                                ]}
+                              >
+                                ({cred.label})
+                              </Text>
+                            )}
+                          </View>
+                          <Text
+                            style={[
+                              styles.savedKeyPreview,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            {cred.keyPreview}
+                          </Text>
+                          {cred.model && (
+                            <Text
+                              style={[
+                                styles.savedKeyModel,
+                                { color: colors.textMuted },
+                              ]}
+                            >
+                              Default model: {cred.model}
                             </Text>
                           )}
                         </View>
+
                         <Pressable
                           onPress={() =>
-                            handleDeleteCredential(cred.id, cred.provider)
+                            handleDeleteCredential(
+                              cred.id,
+                              getProviderDisplayName(cred.provider)
+                            )
                           }
                           disabled={deletingId === cred.id}
                           hitSlop={8}
-                          style={styles.keyDeleteBtn}
+                          style={styles.savedKeyDeleteBtn}
                         >
                           {deletingId === cred.id ? (
                             <ActivityIndicator
@@ -826,236 +1005,271 @@ export default function SettingsScreen() {
                             />
                           ) : (
                             <Trash2
-                              size={15}
+                              size={16}
                               color={colors.danger}
-                              strokeWidth={1.75}
+                              strokeWidth={1.8}
                             />
                           )}
                         </Pressable>
                       </View>
-                      <Text
-                        style={[
-                          styles.keyPreviewText,
-                          { color: colors.textSecondary },
-                        ]}
-                      >
-                        {cred.keyPreview}
-                      </Text>
-                      {cred.model ? (
+                    ))
+                  )}
+
+                  {credentials.length > 0 && (
+                    <Pressable
+                      onPress={() => {
+                        triggerHaptic();
+                        setModalView('picker');
+                      }}
+                      style={styles.backToPickerBtn}
+                    >
+                      <View style={styles.backToPickerInner}>
+                        <ChevronLeft
+                          size={14}
+                          color={colors.textSecondary}
+                          strokeWidth={2.2}
+                        />
                         <Text
                           style={[
-                            styles.keyModelText,
-                            { color: colors.textMuted },
+                            styles.backToPickerText,
+                            { color: colors.textSecondary },
                           ]}
                         >
-                          Default model: {cred.model}
+                          Back to Model Selection
                         </Text>
-                      ) : null}
-                    </View>
-                  ))
-                )}
-              </ScrollView>
-            ) : (
-              /* TAB 2: Add Key Form */
-              <ScrollView style={styles.modalBody}>
-                {/* Provider Selector */}
-                <Text
-                  style={[styles.fieldLabel, { color: colors.textSecondary }]}
-                >
-                  Provider
-                </Text>
-                <View style={styles.providerRow}>
-                  {PROVIDERS.map((p) => {
-                    const isSelected = selectedProvider === p.id;
-                    return (
-                      <Pressable
-                        key={p.id}
-                        onPress={() => handleProviderChange(p.id)}
-                        style={[
-                          styles.providerChip,
-                          {
-                            backgroundColor: isSelected
-                              ? colors.surfaceElevated
-                              : colors.background,
-                            borderColor: isSelected
-                              ? colors.primary
-                              : colors.border,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.providerChipText,
-                            {
-                              color: isSelected
-                                ? colors.text
-                                : colors.textSecondary,
-                              fontWeight: isSelected ? '600' : '500',
-                            },
-                          ]}
-                        >
-                          {p.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+                      </View>
+                    </Pressable>
+                  )}
                 </View>
+              )}
 
-                {/* Model Selector */}
-                <Text
-                  style={[styles.fieldLabel, { color: colors.textSecondary }]}
-                >
-                  Default Model
-                </Text>
-                <View style={styles.modelsGrid}>
-                  {currentProviderConfig.models.map((m) => {
-                    const isSelected = selectedModel === m.id;
-                    return (
-                      <Pressable
-                        key={m.id}
-                        onPress={() => {
-                          triggerHaptic();
-                          setSelectedModel(m.id);
-                        }}
-                        style={[
-                          styles.modelChip,
-                          {
-                            backgroundColor: isSelected
-                              ? colors.surfaceElevated
-                              : colors.background,
-                            borderColor: isSelected
-                              ? colors.primary
-                              : colors.border,
-                          },
-                        ]}
-                      >
-                        {isSelected && (
-                          <Check
-                            size={12}
-                            color={colors.text}
-                            strokeWidth={2.2}
-                          />
-                        )}
-                        <Text
-                          style={[
-                            styles.modelChipText,
-                            {
-                              color: isSelected
-                                ? colors.text
-                                : colors.textSecondary,
-                              fontWeight: isSelected ? '600' : '400',
-                            },
-                          ]}
-                        >
-                          {m.name}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                {/* API Key Input */}
-                <Text
-                  style={[styles.fieldLabel, { color: colors.textSecondary }]}
-                >
-                  API Key
-                </Text>
-                <View
-                  style={[
-                    styles.inputWrapper,
-                    {
-                      backgroundColor: colors.background,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <NativeTextInput
-                    value={apiKeyInput}
-                    onChangeText={setApiKeyInput}
-                    placeholder={currentProviderConfig.placeholder}
-                    placeholderTextColor={colors.textMuted}
-                    secureTextEntry={!showKeyText}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    style={[styles.input, { color: colors.text }]}
-                  />
-                  <Pressable
-                    onPress={() => setShowKeyText(!showKeyText)}
-                    hitSlop={8}
-                    style={styles.eyeBtn}
-                  >
-                    {showKeyText ? (
-                      <EyeOff
-                        size={16}
-                        color={colors.textMuted}
-                        strokeWidth={1.8}
-                      />
-                    ) : (
-                      <Eye
-                        size={16}
-                        color={colors.textMuted}
-                        strokeWidth={1.8}
-                      />
-                    )}
-                  </Pressable>
-                </View>
-
-                {/* Key Label Input (Optional) */}
-                <Text
-                  style={[styles.fieldLabel, { color: colors.textSecondary }]}
-                >
-                  Label (Optional)
-                </Text>
-                <View
-                  style={[
-                    styles.inputWrapper,
-                    {
-                      backgroundColor: colors.background,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <NativeTextInput
-                    value={labelInput}
-                    onChangeText={setLabelInput}
-                    placeholder="e.g. Production Key, Work Account"
-                    placeholderTextColor={colors.textMuted}
-                    autoCapitalize="words"
-                    style={[styles.input, { color: colors.text }]}
-                  />
-                </View>
-
-                {/* Save Key Button */}
-                <Pressable
-                  onPress={handleSaveCredential}
-                  disabled={isSavingKey || !apiKeyInput.trim()}
-                  style={[
-                    styles.saveKeyBtn,
-                    { backgroundColor: colors.primary },
-                    (isSavingKey || !apiKeyInput.trim()) &&
-                      styles.saveKeyBtnDisabled,
-                  ]}
-                >
-                  {isSavingKey ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={colors.primaryText}
-                    />
-                  ) : (
-                    <Text
+              {/* VIEW 3: ADD KEY FORM */}
+              {modalView === 'add' && (
+                <View style={styles.addKeyFormContent}>
+                  {modalError ? (
+                    <View
                       style={[
-                        styles.saveKeyBtnText,
-                        { color: colors.primaryText },
+                        styles.modalErrorBox,
+                        {
+                          backgroundColor: colors.dangerBg,
+                          borderColor: colors.dangerBorder,
+                        },
                       ]}
                     >
-                      Save to Vault
-                    </Text>
+                      <Text
+                        style={[styles.modalErrorText, { color: colors.danger }]}
+                      >
+                        {modalError}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {/* Provider Selector */}
+                  <Text
+                    style={[styles.fieldLabel, { color: colors.textSecondary }]}
+                  >
+                    Select Provider
+                  </Text>
+                  <View
+                    style={[
+                      styles.providerSegmentTrack,
+                      { backgroundColor: colors.surfaceElevated },
+                    ]}
+                  >
+                    {PROVIDERS.map((p) => {
+                      const isSelected = selectedProvider === p.id;
+                      return (
+                        <Pressable
+                          key={p.id}
+                          onPress={() => handleProviderChange(p.id)}
+                          style={[
+                            styles.providerSegmentBtn,
+                            isSelected && [
+                              styles.providerSegmentBtnActive,
+                              {
+                                backgroundColor: colors.surface,
+                                shadowColor: '#000000',
+                                shadowOffset: { width: 0, height: 1 },
+                                shadowOpacity: isDark ? 0.35 : 0.08,
+                                shadowRadius: 2,
+                                elevation: 1,
+                              },
+                            ],
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.providerSegmentText,
+                              {
+                                color: isSelected
+                                  ? colors.text
+                                  : colors.textSecondary,
+                                fontWeight: isSelected ? '600' : '500',
+                              },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {p.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+
+                  {/* Default Model Selector */}
+                  <Text
+                    style={[
+                      styles.fieldLabel,
+                      { color: colors.textSecondary, marginTop: Spacing.xs },
+                    ]}
+                  >
+                    Default Model
+                  </Text>
+                  <ModelSelectorList
+                    providerId={selectedProvider}
+                    selectedModel={selectedModel}
+                    onSelectModel={setSelectedModel}
+                    showCustomOption={true}
+                  />
+
+                  {/* API Key Input */}
+                  <Text
+                    style={[
+                      styles.fieldLabel,
+                      { color: colors.textSecondary, marginTop: Spacing.xs },
+                    ]}
+                  >
+                    API Key
+                  </Text>
+                  <View
+                    style={[
+                      styles.inputWrapper,
+                      {
+                        backgroundColor: colors.background,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <NativeTextInput
+                      value={apiKeyInput}
+                      onChangeText={(t) => {
+                        setApiKeyInput(t);
+                        if (modalError) setModalError(null);
+                      }}
+                      placeholder={currentProviderConfig.placeholder}
+                      placeholderTextColor={colors.textMuted}
+                      secureTextEntry={!showKeyText}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      style={[styles.input, { color: colors.text }]}
+                    />
+                    <Pressable
+                      onPress={() => setShowKeyText(!showKeyText)}
+                      hitSlop={8}
+                      style={styles.eyeBtn}
+                    >
+                      {showKeyText ? (
+                        <EyeOff
+                          size={16}
+                          color={colors.textMuted}
+                          strokeWidth={1.8}
+                        />
+                      ) : (
+                        <Eye
+                          size={16}
+                          color={colors.textMuted}
+                          strokeWidth={1.8}
+                        />
+                      )}
+                    </Pressable>
+                  </View>
+
+                  {/* Optional Label */}
+                  <Text
+                    style={[
+                      styles.fieldLabel,
+                      { color: colors.textSecondary, marginTop: Spacing.xs },
+                    ]}
+                  >
+                    Label (Optional)
+                  </Text>
+                  <View
+                    style={[
+                      styles.inputWrapper,
+                      {
+                        backgroundColor: colors.background,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <NativeTextInput
+                      value={labelInput}
+                      onChangeText={setLabelInput}
+                      placeholder="e.g. Personal Key, Work Account"
+                      placeholderTextColor={colors.textMuted}
+                      autoCapitalize="words"
+                      style={[styles.input, { color: colors.text }]}
+                    />
+                  </View>
+
+                  {/* Save Button */}
+                  <Pressable
+                    onPress={handleSaveCredential}
+                    disabled={isSavingKey || !apiKeyInput.trim()}
+                    style={[
+                      styles.saveKeyBtn,
+                      { backgroundColor: colors.primary },
+                      (isSavingKey || !apiKeyInput.trim()) &&
+                        styles.saveKeyBtnDisabled,
+                    ]}
+                  >
+                    {isSavingKey ? (
+                      <ActivityIndicator
+                        size="small"
+                        color={colors.primaryText}
+                      />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.saveKeyBtnText,
+                          { color: colors.primaryText },
+                        ]}
+                      >
+                        Save & Activate Key
+                      </Text>
+                    )}
+                  </Pressable>
+
+                  {credentials.length > 0 && (
+                    <Pressable
+                      onPress={() => {
+                        triggerHaptic();
+                        setModalView('picker');
+                      }}
+                      style={styles.backToPickerBtn}
+                    >
+                      <View style={styles.backToPickerInner}>
+                        <ChevronLeft
+                          size={14}
+                          color={colors.textSecondary}
+                          strokeWidth={2.2}
+                        />
+                        <Text
+                          style={[
+                            styles.backToPickerText,
+                            { color: colors.textSecondary },
+                          ]}
+                        >
+                          Back to Model Selection
+                        </Text>
+                      </View>
+                    </Pressable>
                   )}
-                </Pressable>
-              </ScrollView>
-            )}
+                </View>
+              )}
+            </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -1203,14 +1417,24 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
   },
   modalSheet: {
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderTopWidth: 1,
-    padding: Spacing.lg,
-    maxHeight: '85%',
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm + 4,
+    maxHeight: '88%',
+  },
+  dragHandleWrap: {
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  dragHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1218,9 +1442,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: Spacing.md,
   },
+  modalHeaderTitleWrap: {
+    flex: 1,
+    marginRight: 8,
+  },
   modalTitle: {
     fontSize: 17,
     fontWeight: '700',
+    letterSpacing: -0.2,
   },
   modalSubtitle: {
     fontSize: 12.5,
@@ -1233,66 +1462,159 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabsRow: {
+  providerSegmentTrack: {
     flexDirection: 'row',
-    borderRadius: Radius.md,
+    borderRadius: 12,
     padding: 3,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
-  tabButton: {
+  providerSegmentBtn: {
     flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 7,
-    borderRadius: Radius.sm,
-    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 9,
   },
-  tabButtonText: {
-    fontSize: 12,
+  providerSegmentBtnActive: {},
+  providerSegmentText: {
+    fontSize: 12.5,
   },
-  modalErrorBox: {
+  segmentTextRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  keyDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+  },
+  activeKeyPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radius.md,
     borderWidth: 1,
-    borderRadius: Radius.sm,
-    padding: Spacing.sm,
-    marginBottom: Spacing.sm,
+    marginBottom: 6,
   },
-  modalErrorText: {
-    fontSize: 12,
+  activeKeyText: {
+    fontSize: 11.5,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    flex: 1,
   },
-  modalBody: {
-    maxHeight: 380,
-    marginBottom: Spacing.sm,
-  },
-
-  /* Stored Keys Tab */
-  emptyVaultCard: {
+  missingKeyCard: {
     borderWidth: 1,
     borderRadius: Radius.lg,
-    padding: Spacing.xl,
+    padding: Spacing.lg,
     alignItems: 'center',
+    gap: 6,
     marginVertical: Spacing.sm,
   },
-  emptyVaultIcon: {
+  missingKeyIconBox: {
     width: 44,
     height: 44,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  emptyVaultTitle: {
-    fontSize: 15,
-    fontWeight: '600',
     marginBottom: 4,
   },
-  emptyVaultDesc: {
-    fontSize: 13,
+  missingKeyTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  missingKeyDesc: {
+    fontSize: 12,
     textAlign: 'center',
     lineHeight: 18,
     maxWidth: 280,
-    marginBottom: Spacing.lg,
+  },
+  missingKeyAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    marginTop: 8,
+  },
+  missingKeyAddBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
+  vaultFooterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: Spacing.md,
+    paddingVertical: 10,
+  },
+  vaultFooterText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  vaultHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  vaultAddKeyLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+  },
+  vaultAddKeyLinkText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  backToPickerBtn: {
+    alignItems: 'center',
+    paddingVertical: 12,
+    marginTop: 6,
+  },
+  backToPickerInner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  backToPickerText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  modalScrollContent: {
+    paddingBottom: Spacing.xxl + 24,
+  },
+  tabContentBlock: {
+    gap: 6,
+  },
+  fieldLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginBottom: 6,
+  },
+  emptyVaultCard: {
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: Spacing.lg,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyVaultTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  emptyVaultDesc: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 18,
   },
   emptyAddBtn: {
     flexDirection: 'row',
@@ -1301,117 +1623,89 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: Radius.md,
+    marginTop: 8,
   },
   emptyAddBtnText: {
     fontSize: 13,
     fontWeight: '600',
   },
-  keyCard: {
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    padding: 14,
-    marginBottom: 10,
-  },
-  keyTopRow: {
+  savedKeyItem: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
-  },
-  keyBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  keyBadgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
-  keyLabelText: {
-    fontSize: 12,
-  },
-  keyDeleteBtn: {
-    padding: 4,
-  },
-  keyPreviewText: {
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    fontSize: 12.5,
-    marginBottom: 4,
-  },
-  keyModelText: {
-    fontSize: 11.5,
-  },
-
-  /* Add Key Form Tab */
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: Spacing.sm,
-    marginBottom: 6,
-  },
-  providerRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 6,
-  },
-  providerChip: {
-    flex: 1,
-    paddingVertical: 8,
+    padding: Spacing.md,
     borderRadius: Radius.md,
     borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginBottom: 8,
   },
-  providerChipText: {
-    fontSize: 12.5,
+  savedKeyLeft: {
+    flex: 1,
+    gap: 4,
   },
-  modelsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 6,
-  },
-  modelChip: {
+  savedKeyHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
   },
-  modelChipText: {
+  savedKeyProvider: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  savedKeyLabel: {
+    fontSize: 11.5,
+  },
+  savedKeyPreview: {
     fontSize: 12,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  savedKeyModel: {
+    fontSize: 11,
+  },
+  savedKeyDeleteBtn: {
+    padding: 8,
+  },
+
+  // Add Key Form
+  addKeyFormContent: {
+    gap: 8,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: Radius.md,
-    paddingHorizontal: 12,
-    height: 44,
+    paddingHorizontal: Spacing.sm + 2,
+    marginBottom: 4,
   },
   input: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 13,
+    paddingVertical: 10,
   },
   eyeBtn: {
-    padding: 4,
+    padding: 6,
   },
   saveKeyBtn: {
     borderRadius: Radius.md,
-    paddingVertical: 13,
+    paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: Spacing.md,
-    marginBottom: Spacing.sm,
+    marginTop: Spacing.sm,
   },
   saveKeyBtnDisabled: {
-    opacity: 0.4,
+    opacity: 0.5,
   },
   saveKeyBtnText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '600',
+  },
+  modalErrorBox: {
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: Spacing.sm,
+    marginBottom: 4,
+  },
+  modalErrorText: {
+    fontSize: 12,
   },
 });

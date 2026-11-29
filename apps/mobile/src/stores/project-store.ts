@@ -15,6 +15,11 @@ interface ProjectState {
   error: string | null;
   searchQuery: string;
   templateFilter: Template | 'all';
+  activeProvider: string;
+  activeModel: string;
+
+  setActiveProvider: (p: string) => void;
+  setActiveModel: (m: string) => void;
 
   fetchProjects: (refresh?: boolean) => Promise<void>;
   fetchCredentials: () => Promise<void>;
@@ -44,6 +49,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   error: null,
   searchQuery: '',
   templateFilter: 'all',
+  activeProvider: 'openai',
+  activeModel: 'gpt-4o',
+
+  setActiveProvider: (p: string) => set({ activeProvider: p }),
+  setActiveModel: (m: string) => set({ activeModel: m }),
 
   fetchProjects: async (refresh = false) => {
     set({
@@ -85,7 +95,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       });
 
       if (data.success) {
-        set({ credentials: (data.credentials || []).filter((c) => c.isActive) });
+        const activeCreds = (data.credentials || []).filter((c) => c.isActive);
+        set((state) => {
+          let prov = state.activeProvider;
+          let mod = state.activeModel;
+          if (activeCreds.length > 0 && !activeCreds.some((c) => c.provider === prov)) {
+            prov = activeCreds[0].provider;
+            mod = activeCreds[0].model || 'gpt-4o';
+          }
+          return {
+            credentials: activeCreds,
+            activeProvider: prov,
+            activeModel: mod,
+          };
+        });
       }
     } catch {
       // Non-blocking: create screen handles missing credentials gracefully

@@ -1,0 +1,86 @@
+import { useState, useEffect, useCallback } from 'react';
+import { request, config } from '../lib/api';
+
+interface UsePreviewOptions {
+  projectId: string;
+  template?: string;
+  initialUrl?: string | null;
+  initialTunnelUrl?: string | null;
+  initialExpoUrl?: string | null;
+}
+
+export function usePreview({
+  projectId,
+  template,
+  initialUrl,
+  initialTunnelUrl,
+  initialExpoUrl,
+}: UsePreviewOptions) {
+  const [url, setUrl] = useState<string | null>(initialUrl || null);
+  const [tunnelUrl, setTunnelUrl] = useState<string | null>(
+    initialTunnelUrl || null
+  );
+  const [expoUrl, setExpoUrl] = useState<string | null>(initialExpoUrl || null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isWaking, setIsWaking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const pingAndLoad = useCallback(
+    async (isManualRefresh = false) => {
+      if (!projectId) return;
+
+      setIsLoading(true);
+      setIsWaking(true);
+      setError(null);
+
+      try {
+        const { data } = await request<{
+          success: boolean;
+          url?: string;
+          expoUrl?: string;
+          tunnelUrl?: string;
+          message?: string;
+        }>({
+          endpoint: `/api/projects/ping/${projectId}`,
+          baseUrl: config.backendUrl,
+          method: 'GET',
+        });
+
+        if (data) {
+          if (data.url) setUrl(data.url);
+          if (data.tunnelUrl) setTunnelUrl(data.tunnelUrl);
+          if (data.expoUrl) setExpoUrl(data.expoUrl);
+        }
+      } catch (err: any) {
+        // If we already have a URL and it's a refresh, don't wipe it completely
+        if (!url && !tunnelUrl) {
+          setError(
+            err.message ||
+              'Could not connect to sandbox. Dev server may be starting up.'
+          );
+        }
+      } finally {
+        setIsLoading(false);
+        setIsWaking(false);
+      }
+    },
+    [projectId, url, tunnelUrl]
+  );
+
+  useEffect(() => {
+    // If we don't have URLs yet or need initial verification, ping
+    if (!url && !tunnelUrl) {
+      pingAndLoad();
+    }
+  }, [projectId]);
+
+  return {
+    url,
+    tunnelUrl,
+    expoUrl,
+    isLoading,
+    isWaking,
+    error,
+    refreshPreview: () => pingAndLoad(true),
+  };
+}

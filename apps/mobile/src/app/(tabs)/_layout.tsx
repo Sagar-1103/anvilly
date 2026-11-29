@@ -39,7 +39,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="create"
         options={{
-          title: 'Prompt',
+          title: 'Create',
           tabBarIcon: ({ color, size }) => (
             <PlusSquare size={size - 2} color={color} strokeWidth={1.75} />
           ),
