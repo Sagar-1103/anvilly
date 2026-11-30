@@ -8,17 +8,17 @@ import {
   Pressable,
   Image,
   TextInput as NativeTextInput,
-  Modal,
   Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
-import { Search, X, Folder, Plus, Pencil, Trash2 } from 'lucide-react-native';
+import { Search, X, Folder, Plus } from 'lucide-react-native';
 import { useProjectStore } from '../../stores/project-store';
 import { ProjectCard } from '../../components/projects/ProjectCard';
 import { ProjectEditModal } from '../../components/projects/ProjectEditModal';
 import { DeleteConfirmModal } from '../../components/projects/DeleteConfirmModal';
+import { ProjectActionSheet } from '../../components/projects/ProjectActionSheet';
 import { Button } from '../../components/ui/button';
 import type { Project, Template } from '../../types/project';
 import { Radius, Spacing, Typography } from '../../constants/theme';
@@ -298,67 +298,12 @@ export default function ProjectsDashboardScreen() {
       )}
 
       {/* Action Sheet Modal */}
-      <Modal
-        visible={!!actionProject}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setActionProject(null)}
-      >
-        <View style={styles.sheetOverlay}>
-          <Pressable
-            style={styles.sheetBackdrop}
-            onPress={() => setActionProject(null)}
-          />
-          <View
-            style={[
-              styles.actionSheet,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Text
-              style={[styles.sheetTitle, { color: colors.textSecondary }]}
-              numberOfLines={1}
-            >
-              {actionProject?.title || 'Untitled project'}
-            </Text>
-
-            <Pressable
-              onPress={() => {
-                const target = actionProject;
-                setActionProject(null);
-                if (target) setEditingProject(target);
-              }}
-              style={({ pressed }) => [
-                styles.sheetItem,
-                pressed && { backgroundColor: colors.surfaceHover },
-              ]}
-            >
-              <Pencil size={17} color={colors.text} strokeWidth={1.75} />
-              <Text style={[styles.sheetItemText, { color: colors.text }]}>Edit details</Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                const target = actionProject;
-                setActionProject(null);
-                if (target) setDeletingProject(target);
-              }}
-              style={({ pressed }) => [
-                styles.sheetItem,
-                pressed && { backgroundColor: colors.dangerBg },
-              ]}
-            >
-              <Trash2 size={17} color={colors.danger} strokeWidth={1.75} />
-              <Text style={[styles.sheetItemText, { color: colors.danger }]}>
-                Delete project
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+      <ProjectActionSheet
+        project={actionProject}
+        onClose={() => setActionProject(null)}
+        onEdit={(target) => setEditingProject(target)}
+        onDelete={(target) => setDeletingProject(target)}
+      />
 
       <ProjectEditModal
         project={editingProject}
@@ -491,37 +436,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     maxWidth: 260,
-  },
-  sheetOverlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheetBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(9, 9, 11, 0.55)',
-  },
-  actionSheet: {
-    borderTopLeftRadius: Radius.xl,
-    borderTopRightRadius: Radius.xl,
-    borderTopWidth: 1,
-    padding: Spacing.lg,
-    paddingBottom: Platform.OS === 'ios' ? 36 : Spacing.lg,
-  },
-  sheetTitle: {
-    ...Typography.caption,
-    fontWeight: '600',
-    marginBottom: Spacing.md,
-  },
-  sheetItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: Radius.md,
-  },
-  sheetItemText: {
-    ...Typography.body,
-    fontWeight: '500',
   },
 });
