@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ArrowLeft, MessageSquare, Eye, Code2 } from 'lucide-react-native';
+import { ArrowLeft, MessageSquare, Eye, Code2, Rocket } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useProjectStore } from '../../stores/project-store';
 import { useChatStore } from '../../stores/chat-store';
@@ -86,6 +86,31 @@ export default function ProjectWorkspaceScreen() {
             {isMobile ? 'Mobile' : 'Web'}
           </Text>
         </View>
+
+        {isMobile && (
+          <Pressable
+            onPress={() => {
+              try {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              } catch {}
+              router.push(`/project/${id}/builds` as any);
+            }}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.deployBtn,
+              {
+                backgroundColor: colors.surfaceElevated,
+                borderColor: colors.border,
+              },
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Rocket size={14} color={colors.text} strokeWidth={1.8} />
+            <Text style={[styles.deployBtnText, { color: colors.text }]}>
+              Deploy
+            </Text>
+          </Pressable>
+        )}
       </View>
 
       {/* 3-Segment Control Bar */}
@@ -275,6 +300,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '500',
     marginTop: 1,
+  },
+  deployBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  deployBtnText: {
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   tabBarWrapper: {
     paddingHorizontal: Spacing.md,

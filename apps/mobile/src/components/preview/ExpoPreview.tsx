@@ -11,7 +11,7 @@ import QRCode from 'react-native-qrcode-svg';
 import * as Linking from 'expo-linking';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { Copy, Check, Smartphone, QrCode } from 'lucide-react-native';
+import { Copy, Check, Smartphone, QrCode, Rocket, ChevronRight } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
 import { PreviewToolbar } from './PreviewToolbar';
@@ -19,13 +19,17 @@ import { PreviewToolbar } from './PreviewToolbar';
 interface ExpoPreviewProps {
   tunnelUrl: string;
   expoUrl?: string | null;
+  projectId?: string;
   onReload?: () => void;
+  onOpenBuilds?: () => void;
 }
 
 export function ExpoPreview({
   tunnelUrl,
   expoUrl,
+  projectId,
   onReload,
+  onOpenBuilds,
 }: ExpoPreviewProps) {
   const { colors, isDark } = useTheme();
   const [copied, setCopied] = useState(false);
@@ -152,6 +156,51 @@ export function ExpoPreview({
             directly inside the Expo Go app.
           </Text>
         </View>
+
+        {/* EAS Cloud Builds Action Card */}
+        {onOpenBuilds && (
+          <Pressable
+            onPress={() => {
+              try {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              } catch {}
+              onOpenBuilds();
+            }}
+            style={({ pressed }) => [
+              styles.deployCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+              pressed && { backgroundColor: colors.surfaceElevated },
+            ]}
+          >
+            <View style={styles.deployCardLeft}>
+              <View
+                style={[
+                  styles.deployIconBox,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Rocket size={17} color={colors.text} strokeWidth={1.8} />
+              </View>
+              <View style={styles.deployTextWrap}>
+                <Text style={[styles.deployTitle, { color: colors.text }]}>
+                  Deploy Standalone APK / AAB
+                </Text>
+                <Text
+                  style={[styles.deploySubtitle, { color: colors.textSecondary }]}
+                >
+                  Compile installable binaries with EAS Cloud
+                </Text>
+              </View>
+            </View>
+            <ChevronRight size={16} color={colors.textSecondary} />
+          </Pressable>
+        )}
       </ScrollView>
     </View>
   );
@@ -233,5 +282,43 @@ const styles = StyleSheet.create({
   instructStep: {
     fontSize: 12.5,
     lineHeight: 18,
+  },
+  deployCard: {
+    width: '100%',
+    maxWidth: 320,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    padding: Spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 4,
+  },
+  deployCardLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  deployIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deployTextWrap: {
+    flex: 1,
+  },
+  deployTitle: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    letterSpacing: -0.2,
+  },
+  deploySubtitle: {
+    fontSize: 11.5,
+    marginTop: 1.5,
   },
 });

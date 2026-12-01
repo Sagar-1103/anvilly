@@ -7,6 +7,7 @@ import {
   Pressable,
 } from 'react-native';
 import { AlertCircle, RotateCw, Globe } from 'lucide-react-native';
+import { router } from 'expo-router';
 import { useTheme } from '../../hooks/use-theme';
 import { usePreview } from '../../hooks/use-preview';
 import { Radius, Spacing } from '../../constants/theme';
@@ -114,7 +115,9 @@ export function PreviewContainer({
       <ExpoPreview
         tunnelUrl={tunnelUrl}
         expoUrl={expoUrl}
+        projectId={projectId}
         onReload={refreshPreview}
+        onOpenBuilds={() => router.push(`/project/${projectId}/builds` as any)}
       />
     );
   }

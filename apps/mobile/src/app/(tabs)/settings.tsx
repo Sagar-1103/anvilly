@@ -10,9 +10,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
-import { Key, LogOut, ChevronRight } from 'lucide-react-native';
+import { Key, LogOut, ChevronRight, Rocket } from 'lucide-react-native';
 import { useAuthStore } from '../../stores/auth-store';
 import { useProjectStore } from '../../stores/project-store';
+import { useBuildStore } from '../../stores/build-store';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
 import type { ThemeMode } from '../../stores/theme-store';
@@ -22,6 +23,7 @@ import { getProviderDisplayName } from '../../constants/providers';
 import { ModelVaultModal } from '../../components/modals/ModelVaultModal';
 import { ProfileHeaderCard } from '../../components/settings/ProfileHeaderCard';
 import { ThemeAppearanceCard } from '../../components/settings/ThemeAppearanceCard';
+import { ExpoTokenSetupModal } from '../../components/builds/ExpoTokenSetupModal';
 
 export default function SettingsScreen() {
   const { user, logout } = useAuthStore();
@@ -31,16 +33,19 @@ export default function SettingsScreen() {
     activeProvider,
     activeModel,
   } = useProjectStore();
+  const { expoToken, fetchExpoToken } = useBuildStore();
 
   const { colors, isDark, themeMode, setThemeMode } = useTheme();
 
   const [showKeysModal, setShowKeysModal] = useState(false);
+  const [showExpoTokenModal, setShowExpoTokenModal] = useState(false);
   const [modalView, setModalView] = useState<'picker' | 'vault' | 'add'>('vault');
   const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
 
   useEffect(() => {
     fetchCredentials();
-  }, [fetchCredentials]);
+    fetchExpoToken();
+  }, [fetchCredentials, fetchExpoToken]);
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {
@@ -159,6 +164,54 @@ export default function SettingsScreen() {
                 />
               </View>
             </Pressable>
+
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+            {/* Expo Access Token Row */}
+            <Pressable
+              onPress={() => {
+                triggerHaptic();
+                setShowExpoTokenModal(true);
+              }}
+              style={({ pressed }) => [
+                styles.itemRow,
+                pressed && { backgroundColor: colors.surfaceHover },
+              ]}
+            >
+              <View
+                style={[
+                  styles.iconSquare,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Rocket size={17} color={colors.text} strokeWidth={1.8} />
+              </View>
+              <View style={styles.itemTextWrap}>
+                <Text style={[styles.itemTitle, { color: colors.text }]}>
+                  Expo Access Token
+                </Text>
+                <Text style={[styles.itemSubtitle, { color: colors.textMuted }]}>
+                  {expoToken
+                    ? (expoToken.username
+                        ? `@${expoToken.username} · EAS Cloud Builds`
+                        : 'EAS Cloud Builds')
+                    : 'Required for Android APK & AAB builds'}
+                </Text>
+              </View>
+              <View style={styles.itemRight}>
+                <Text style={[styles.itemValue, { color: colors.textSecondary }]}>
+                  {expoToken ? 'Configured' : 'Set up'}
+                </Text>
+                <ChevronRight
+                  size={16}
+                  color={colors.textMuted}
+                  strokeWidth={1.8}
+                />
+              </View>
+            </Pressable>
           </View>
         </View>
 
@@ -233,6 +286,12 @@ export default function SettingsScreen() {
         visible={showKeysModal}
         onClose={() => setShowKeysModal(false)}
         initialView={modalView}
+      />
+
+      {/* Expo Token Setup Modal */}
+      <ExpoTokenSetupModal
+        visible={showExpoTokenModal}
+        onClose={() => setShowExpoTokenModal(false)}
       />
     </SafeAreaView>
   );
