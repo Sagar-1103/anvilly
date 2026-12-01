@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Smartphone, Layout } from "lucide-react";
+import { Smartphone, Layout, Loader2 } from "lucide-react";
 import { BackendProject } from "./types";
 import ProjectCardMenu from "./ProjectCardMenu";
 
@@ -9,8 +9,10 @@ interface ProjectCardProps {
   project: BackendProject;
   gradient: string;
   isMenuOpen: boolean;
+  isRefreshingThumbnail?: boolean;
   onToggleMenu: () => void;
   onSelectEdit?: () => void;
+  onRefreshThumbnail?: () => void;
   onSelectDelete: () => void;
 }
 
@@ -31,8 +33,10 @@ export default function ProjectCard({
   project,
   gradient,
   isMenuOpen,
+  isRefreshingThumbnail = false,
   onToggleMenu,
   onSelectEdit,
+  onRefreshThumbnail,
   onSelectDelete,
 }: ProjectCardProps) {
   const router = useRouter();
@@ -56,6 +60,16 @@ export default function ProjectCard({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out bg-linear-to-r from-transparent via-white/[0.07] to-transparent z-15"
         />
+
+        {/* Refreshing Thumbnail Overlay */}
+        {isRefreshingThumbnail && (
+          <div className="absolute inset-0 z-20 bg-zinc-950/75 backdrop-blur-xs flex flex-col items-center justify-center gap-2">
+            <Loader2 className="w-5 h-5 text-violet-400 animate-spin" />
+            <span className="text-[11px] font-medium text-zinc-200">
+              Capturing live preview...
+            </span>
+          </div>
+        )}
 
         {project.previewImage ? (
           <div className="relative w-full h-full overflow-hidden">
@@ -157,8 +171,10 @@ export default function ProjectCard({
           <ProjectCardMenu
             project={project}
             isOpen={isMenuOpen}
+            isRefreshingThumbnail={isRefreshingThumbnail}
             onToggle={onToggleMenu}
             onSelectEdit={onSelectEdit || (() => {})}
+            onRefreshThumbnail={onRefreshThumbnail}
             onSelectDelete={onSelectDelete}
           />
         </div>

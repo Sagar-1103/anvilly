@@ -36,6 +36,7 @@ interface ProjectState {
     title: string,
     description: string
   ) => Promise<void>;
+  refreshProjectThumbnail: (id: string) => Promise<string>;
   deleteProject: (id: string) => Promise<void>;
   setSearchQuery: (q: string) => void;
   setTemplateFilter: (f: Template | 'all') => void;
@@ -177,6 +178,31 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set((state) => ({
       projects: state.projects.map((p) => (p.id === id ? data.project : p)),
     }));
+  },
+
+  refreshProjectThumbnail: async (id: string) => {
+    const { data } = await request<{
+      success: boolean;
+      previewImage?: string;
+      message?: string;
+    }>({
+      endpoint: `/api/projects/${id}/refresh-thumbnail`,
+      baseUrl: config.backendUrl,
+      method: 'POST',
+    });
+
+    if (!data.success || !data.previewImage) {
+      throw new Error(data.message || 'Could not refresh thumbnail');
+    }
+
+    const nextPreview = data.previewImage;
+    set((state) => ({
+      projects: state.projects.map((p) =>
+        p.id === id ? { ...p, previewImage: nextPreview } : p
+      ),
+    }));
+
+    return nextPreview;
   },
 
   deleteProject: async (id: string) => {

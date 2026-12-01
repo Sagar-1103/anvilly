@@ -27,6 +27,7 @@ export default function ProjectShowcase() {
   const [loading, setLoading] = useState(true);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [projectToEdit, setProjectToEdit] = useState<BackendProject | null>(null);
+  const [refreshingThumbnailId, setRefreshingThumbnailId] = useState<string | null>(null);
   const [projectToDelete, setProjectToDelete] = useState<BackendProject | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const { data: session } = useSession();
@@ -128,6 +129,45 @@ export default function ProjectShowcase() {
     }
   };
 
+  const handleRefreshThumbnail = async (project: BackendProject) => {
+    if (refreshingThumbnailId) return;
+    setOpenMenuId(null);
+    setRefreshingThumbnailId(project.id);
+    const toastId = toast.loading("Refreshing thumbnail...");
+    try {
+      const response = await axios.post(
+        `${BACKEND_URL}/api/projects/${project.id}/refresh-thumbnail`,
+        {},
+        {
+          headers: {
+            Authorization: `Bearer ${session?.jwtToken}`,
+          },
+        }
+      );
+
+      if (response.data?.success && response.data?.previewImage) {
+        setProjects((prev) =>
+          prev.map((p) =>
+            p.id === project.id
+              ? { ...p, previewImage: response.data.previewImage }
+              : p
+          )
+        );
+        toast.success("Thumbnail refreshed", { id: toastId });
+      } else {
+        toast.error(response.data?.message || "Failed to refresh thumbnail", {
+          id: toastId,
+        });
+      }
+    } catch (error: any) {
+      console.error("Error refreshing thumbnail:", error);
+      const msg = error.response?.data?.message || "Failed to refresh thumbnail";
+      toast.error(msg, { id: toastId });
+    } finally {
+      setRefreshingThumbnailId(null);
+    }
+  };
+
   const filteredProjects = projects
     .filter((p) => {
       if (activeTab === "Web Apps") return p.template !== "node_react_native_expo";
@@ -174,6 +214,7 @@ export default function ProjectShowcase() {
               project={project}
               gradient={gradients[idx % gradients.length]}
               isMenuOpen={openMenuId === project.id}
+              isRefreshingThumbnail={refreshingThumbnailId === project.id}
               onToggleMenu={() =>
                 setOpenMenuId(openMenuId === project.id ? null : project.id)
               }
@@ -181,6 +222,7 @@ export default function ProjectShowcase() {
                 setOpenMenuId(null);
                 setProjectToEdit(project);
               }}
+              onRefreshThumbnail={() => handleRefreshThumbnail(project)}
               onSelectDelete={() => {
                 setOpenMenuId(null);
                 setProjectToDelete(project);

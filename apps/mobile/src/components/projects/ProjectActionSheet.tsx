@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, Pressable } from 'react-native';
-import { Pencil, Trash2 } from 'lucide-react-native';
+import { Pencil, RefreshCw, Trash2 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Spacing } from '../../constants/theme';
 import type { Project } from '../../types/project';
@@ -9,6 +9,7 @@ export interface ProjectActionSheetProps {
   project: Project | null;
   onClose: () => void;
   onEdit: (project: Project) => void;
+  onRefreshThumbnail?: (project: Project) => void;
   onDelete: (project: Project) => void;
 }
 
@@ -16,11 +17,13 @@ export function ProjectActionSheet({
   project,
   onClose,
   onEdit,
+  onRefreshThumbnail,
   onDelete,
 }: ProjectActionSheetProps) {
   const { colors } = useTheme();
 
   if (!project) return null;
+  const isMobile = project.template === 'node_react_native_expo';
 
   return (
     <Modal
@@ -63,6 +66,25 @@ export function ProjectActionSheet({
               Edit details
             </Text>
           </Pressable>
+
+          {!isMobile && onRefreshThumbnail && (
+            <Pressable
+              onPress={() => {
+                const target = project;
+                onClose();
+                if (target) onRefreshThumbnail(target);
+              }}
+              style={({ pressed }) => [
+                styles.sheetItem,
+                pressed && { backgroundColor: colors.surfaceHover },
+              ]}
+            >
+              <RefreshCw size={17} color={colors.text} strokeWidth={1.75} />
+              <Text style={[styles.sheetItemText, { color: colors.text }]}>
+                Refresh thumbnail
+              </Text>
+            </Pressable>
+          )}
 
           <Pressable
             onPress={() => {

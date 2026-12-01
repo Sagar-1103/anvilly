@@ -6,6 +6,7 @@ import {
   getProject,
   getProjects,
   pingProject,
+  refreshProjectThumbnail,
   updateProject,
   updateProjectMetadata,
 } from "../controllers/project.controller";
@@ -27,6 +28,7 @@ projectRouter.get("/:projectId/files/read", requireAuth(readFileContent));
 projectRouter.get("/:projectId", requireAuth(getProject));
 projectRouter.post("/:projectId", requireAuth(updateProject));
 projectRouter.patch("/:projectId", requireAuth(updateProjectMetadata));
+projectRouter.post("/:projectId/refresh-thumbnail", requireAuth(refreshProjectThumbnail));
 projectRouter.delete("/:projectId", requireAuth(deleteProject));
 projectRouter.get("/ping/:projectId", requireAuth(pingProject));
 

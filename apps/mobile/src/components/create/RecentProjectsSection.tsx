@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   Pressable,
+  ActivityIndicator,
 } from 'react-native';
 import { Image } from 'expo-image';
 import {
@@ -11,6 +12,7 @@ import {
   ChevronRight,
   Globe,
   Smartphone,
+  MoreHorizontal,
 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Spacing } from '../../constants/theme';
@@ -18,7 +20,9 @@ import type { Project } from '../../types/project';
 
 export interface RecentProjectsSectionProps {
   projects: Project[];
+  refreshingProjectId?: string | null;
   onSelectProject: (projectId: string) => void;
+  onMenuPress?: (project: Project) => void;
   onViewAll: () => void;
 }
 
@@ -41,7 +45,9 @@ function formatRelativeTime(dateString?: string | null): string {
 
 export function RecentProjectsSection({
   projects,
+  refreshingProjectId,
   onSelectProject,
+  onMenuPress,
   onViewAll,
 }: RecentProjectsSectionProps) {
   const { colors } = useTheme();
@@ -94,6 +100,7 @@ export function RecentProjectsSection({
               <Pressable
                 key={p.id}
                 onPress={() => onSelectProject(p.id)}
+                onLongPress={() => onMenuPress?.(p)}
                 style={({ pressed }) => [
                   styles.projectRowCard,
                   {
@@ -114,7 +121,9 @@ export function RecentProjectsSection({
                     },
                   ]}
                 >
-                  {p.previewImage ? (
+                  {refreshingProjectId === p.id ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : p.previewImage ? (
                     <Image
                       source={{ uri: p.previewImage }}
                       style={styles.projectThumbnailImg}
@@ -176,11 +185,31 @@ export function RecentProjectsSection({
                   </View>
                 </View>
 
-                <ChevronRight
-                  size={16}
-                  color={colors.textMuted}
-                  strokeWidth={1.8}
-                />
+                {onMenuPress ? (
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      onMenuPress(p);
+                    }}
+                    hitSlop={10}
+                    style={({ pressed }) => [
+                      { padding: 4 },
+                      pressed && { opacity: 0.5 },
+                    ]}
+                  >
+                    <MoreHorizontal
+                      size={16}
+                      color={colors.textSecondary}
+                      strokeWidth={1.8}
+                    />
+                  </Pressable>
+                ) : (
+                  <ChevronRight
+                    size={16}
+                    color={colors.textMuted}
+                    strokeWidth={1.8}
+                  />
+                )}
               </Pressable>
             );
           })}

@@ -1,5 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  Platform,
+  ActivityIndicator,
+} from 'react-native';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Globe, Smartphone, MoreHorizontal } from 'lucide-react-native';
@@ -9,6 +16,7 @@ import { useTheme } from '../../hooks/use-theme';
 
 interface ProjectCardProps {
   project: Project;
+  isRefreshingThumbnail?: boolean;
   onPress: () => void;
   onMenuPress: () => void;
 }
@@ -25,7 +33,12 @@ function formatRelativeTime(dateString: string): string {
   return new Date(dateString).toLocaleDateString();
 }
 
-export function ProjectCard({ project, onPress, onMenuPress }: ProjectCardProps) {
+export function ProjectCard({
+  project,
+  isRefreshingThumbnail = false,
+  onPress,
+  onMenuPress,
+}: ProjectCardProps) {
   const isMobile = project.template === 'node_react_native_expo';
   const { colors, isDark } = useTheme();
 
@@ -119,6 +132,13 @@ export function ProjectCard({ project, onPress, onMenuPress }: ProjectCardProps)
             {isMobile ? 'Mobile' : 'Web'}
           </Text>
         </View>
+
+        {isRefreshingThumbnail && (
+          <View style={styles.refreshOverlay}>
+            <ActivityIndicator size="small" color="#FFFFFF" />
+            <Text style={styles.refreshOverlayText}>Refreshing thumbnail...</Text>
+          </View>
+        )}
       </View>
 
       {/* Content */}
@@ -199,6 +219,18 @@ const styles = StyleSheet.create({
   },
   templateText: {
     fontSize: 11,
+    fontWeight: '600',
+  },
+  refreshOverlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(9, 9, 11, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  refreshOverlayText: {
+    color: '#F4F4F5',
+    fontSize: 11.5,
     fontWeight: '600',
   },
   body: {

@@ -12,7 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useProjectStore } from '../../stores/project-store';
-import type { Template, UserCredential } from '../../types/project';
+import type { Project, Template, UserCredential } from '../../types/project';
 import { Radius, Spacing } from '../../constants/theme';
 import { useTheme } from '../../hooks/use-theme';
 import { getProviderDefaultModel } from '../../constants/providers';
@@ -20,6 +20,10 @@ import { WEB_SUGGESTIONS, MOBILE_SUGGESTIONS } from '../../constants/suggestions
 import { ModelVaultModal } from '../../components/modals/ModelVaultModal';
 import { PromptComposerCard } from '../../components/create/PromptComposerCard';
 import { RecentProjectsSection } from '../../components/create/RecentProjectsSection';
+import { ProjectActionSheet } from '../../components/projects/ProjectActionSheet';
+import { ProjectEditModal } from '../../components/projects/ProjectEditModal';
+import { DeleteConfirmModal } from '../../components/projects/DeleteConfirmModal';
+import { AppAlert, type AppAlertConfig } from '../../components/ui/AppAlert';
 
 export default function CreateProjectScreen() {
   const {
@@ -28,6 +32,9 @@ export default function CreateProjectScreen() {
     fetchProjects,
     fetchCredentials,
     createProject,
+    updateProjectMetadata,
+    refreshProjectThumbnail,
+    deleteProject,
     activeProvider,
     activeModel,
     setActiveModel,
@@ -41,6 +48,28 @@ export default function CreateProjectScreen() {
   // Modal controls
   const [showModal, setShowModal] = useState(false);
   const [modalView, setModalView] = useState<'picker' | 'vault' | 'add'>('picker');
+  const [actionProject, setActionProject] = useState<Project | null>(null);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [deletingProject, setDeletingProject] = useState<Project | null>(null);
+  const [refreshingProjectId, setRefreshingProjectId] = useState<string | null>(null);
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
+
+  const handleRefreshThumbnail = async (target: Project) => {
+    if (refreshingProjectId) return;
+    setRefreshingProjectId(target.id);
+    try {
+      await refreshProjectThumbnail(target.id);
+    } catch (err: any) {
+      setAppAlert({
+        kind: 'error',
+        title: 'Refresh failed',
+        message: err?.message || 'Could not capture live preview screenshot.',
+        buttons: [{ label: 'OK', onPress: () => {} }],
+      });
+    } finally {
+      setRefreshingProjectId(null);
+    }
+  };
 
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -190,9 +219,14 @@ export default function CreateProjectScreen() {
           {/* Dedicated "Your Projects" Section */}
           <RecentProjectsSection
             projects={projects}
+            refreshingProjectId={refreshingProjectId}
             onSelectProject={(projectId) => {
               triggerHaptic();
               router.push(`/project/${projectId}` as any);
+            }}
+            onMenuPress={(project) => {
+              triggerHaptic();
+              setActionProject(project);
             }}
             onViewAll={() => {
               triggerHaptic();
@@ -208,6 +242,29 @@ export default function CreateProjectScreen() {
         onClose={() => setShowModal(false)}
         initialView={modalView}
       />
+
+      {/* Project Action Sheet & Edit/Delete Modals */}
+      <ProjectActionSheet
+        project={actionProject}
+        onClose={() => setActionProject(null)}
+        onEdit={(target) => setEditingProject(target)}
+        onRefreshThumbnail={handleRefreshThumbnail}
+        onDelete={(target) => setDeletingProject(target)}
+      />
+
+      <ProjectEditModal
+        project={editingProject}
+        onClose={() => setEditingProject(null)}
+        onSave={updateProjectMetadata}
+      />
+
+      <DeleteConfirmModal
+        project={deletingProject}
+        onClose={() => setDeletingProject(null)}
+        onConfirm={deleteProject}
+      />
+
+      <AppAlert config={appAlert} onDismiss={() => setAppAlert(null)} />
     </SafeAreaView>
   );
 }

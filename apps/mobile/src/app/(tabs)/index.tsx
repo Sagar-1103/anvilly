@@ -19,6 +19,7 @@ import { ProjectCard } from '../../components/projects/ProjectCard';
 import { ProjectEditModal } from '../../components/projects/ProjectEditModal';
 import { DeleteConfirmModal } from '../../components/projects/DeleteConfirmModal';
 import { ProjectActionSheet } from '../../components/projects/ProjectActionSheet';
+import { AppAlert, type AppAlertConfig } from '../../components/ui/AppAlert';
 import { Button } from '../../components/ui/button';
 import type { Project, Template } from '../../types/project';
 import { Radius, Spacing, Typography } from '../../constants/theme';
@@ -40,6 +41,7 @@ export default function ProjectsDashboardScreen() {
     templateFilter,
     fetchProjects,
     updateProjectMetadata,
+    refreshProjectThumbnail,
     deleteProject,
     setSearchQuery,
     setTemplateFilter,
@@ -49,6 +51,25 @@ export default function ProjectsDashboardScreen() {
   const [actionProject, setActionProject] = useState<Project | null>(null);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
+  const [refreshingProjectId, setRefreshingProjectId] = useState<string | null>(null);
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
+
+  const handleRefreshThumbnail = async (target: Project) => {
+    if (refreshingProjectId) return;
+    setRefreshingProjectId(target.id);
+    try {
+      await refreshProjectThumbnail(target.id);
+    } catch (err: any) {
+      setAppAlert({
+        kind: 'error',
+        title: 'Refresh failed',
+        message: err?.message || 'Could not capture live preview screenshot.',
+        buttons: [{ label: 'OK', onPress: () => {} }],
+      });
+    } finally {
+      setRefreshingProjectId(null);
+    }
+  };
 
   const { colors, isDark } = useTheme();
 
@@ -248,6 +269,7 @@ export default function ProjectsDashboardScreen() {
           renderItem={({ item }) => (
             <ProjectCard
               project={item}
+              isRefreshingThumbnail={refreshingProjectId === item.id}
               onPress={() => router.push(`/project/${item.id}` as any)}
               onMenuPress={() => setActionProject(item)}
             />
@@ -302,6 +324,7 @@ export default function ProjectsDashboardScreen() {
         project={actionProject}
         onClose={() => setActionProject(null)}
         onEdit={(target) => setEditingProject(target)}
+        onRefreshThumbnail={handleRefreshThumbnail}
         onDelete={(target) => setDeletingProject(target)}
       />
 
@@ -316,6 +339,8 @@ export default function ProjectsDashboardScreen() {
         onClose={() => setDeletingProject(null)}
         onConfirm={deleteProject}
       />
+
+      <AppAlert config={appAlert} onDismiss={() => setAppAlert(null)} />
     </SafeAreaView>
   );
 }

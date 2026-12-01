@@ -558,3 +558,88 @@ export const updateProjectMetadata = async (
     { status: 200 }
   );
 };
+
+export const refreshProjectThumbnail = async (
+  req: Request,
+  params: Record<string, string>
+): Promise<Response> => {
+  const userId = getUserId(req);
+  if (!userId) {
+    return Response.json({ success: false, message: "User id not found" }, { status: 403 });
+  }
+
+  const projectId = params.projectId;
+  if (!projectId) {
+    return Response.json({ success: false, message: "Project ID is required" }, { status: 400 });
+  }
+
+  const project = await prisma.project.findFirst({
+    where: { id: projectId, userId },
+  });
+
+  if (!project) {
+    return Response.json(
+      { success: false, message: "Project not found or unauthorized" },
+      { status: 404 }
+    );
+  }
+
+  if (project.template === "node_react_native_expo") {
+    return Response.json(
+      { success: false, message: "Live thumbnail refresh is only supported for Web projects." },
+      { status: 400 }
+    );
+  }
+
+  let sandbox: Sandbox;
+  try {
+    sandbox = await Sandbox.connect(project.sandboxId);
+    await sandbox.setTimeout(env.sandboxTimeoutMs);
+  } catch (error) {
+    console.error("[refreshProjectThumbnail] Failed to connect sandbox:", error);
+    return Response.json(
+      {
+        success: false,
+        message: "Project sandbox is unavailable. Open the project first to wake it up.",
+      },
+      { status: 400 }
+    );
+  }
+
+  try {
+    const status = await sandbox.commands.run("bunx pm2 describe app");
+    if (status.exitCode !== 0) {
+      await sandbox.commands.run(`bunx pm2 start "bun run start" --name app --interpreter none`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  } catch {
+    try {
+      await sandbox.commands.run(`bunx pm2 start "bun run start" --name app --interpreter none`);
+      await new Promise((r) => setTimeout(r, 2000));
+    } catch {
+      // Proceed to screenshot attempt even if pm2 start check throws
+    }
+  }
+
+  const url = "https://" + sandbox.getHost(3000);
+  const base64Image = await captureProjectScreenshot(projectId, url);
+
+  if (!base64Image) {
+    return Response.json(
+      {
+        success: false,
+        message: "Could not capture live preview. Open the project to verify the server is running.",
+      },
+      { status: 502 }
+    );
+  }
+
+  return Response.json(
+    {
+      success: true,
+      previewImage: base64Image,
+      message: "Thumbnail refreshed successfully",
+    },
+    { status: 200 }
+  );
+};
