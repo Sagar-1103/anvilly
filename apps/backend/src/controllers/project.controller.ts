@@ -15,7 +15,7 @@ import { EventStream } from "../utils/event-stream";
 import { getTitleAndDescriptionPrompt, parseTitleAndDescription } from "../utils/prompt";
 import { pendingQuestions } from "../utils/tools/qna";
 import { ensureExpoRunning, initializeExpoSandbox } from "../utils/e2b/expo-sandbox";
-import { captureProjectScreenshot } from "../utils/screenshot";
+import { captureProjectScreenshot, captureProjectScreenshotDetailed } from "../utils/screenshot";
 import {
   acquireAgentLock,
   releaseAgentLock,
@@ -607,28 +607,69 @@ export const refreshProjectThumbnail = async (
   }
 
   try {
-    const status = await sandbox.commands.run("bunx pm2 describe app");
-    if (status.exitCode !== 0) {
-      await sandbox.commands.run(`bunx pm2 start "bun run start" --name app --interpreter none`);
-      await new Promise((r) => setTimeout(r, 2000));
+    const jlist = await sandbox.commands.run("bunx pm2 jlist || true", { cwd: "/home/user/app" });
+    let isOnline = false;
+    try {
+      const parsed = JSON.parse(jlist.stdout || "[]");
+      const appProc = Array.isArray(parsed)
+        ? parsed.find((proc: any) => proc?.name === "app")
+        : null;
+      isOnline = appProc?.pm2_env?.status === "online";
+    } catch {
+      isOnline = false;
+    }
+
+    if (!isOnline) {
+      const restart = await sandbox.commands
+        .run("bunx pm2 restart app", { cwd: "/home/user/app" })
+        .catch(() => null);
+      if (!restart || restart.exitCode !== 0) {
+        await sandbox.commands
+          .run(`bunx pm2 start "bun run start" --name app --interpreter none`, { cwd: "/home/user/app" })
+          .catch(() => {});
+      }
     }
   } catch {
-    try {
-      await sandbox.commands.run(`bunx pm2 start "bun run start" --name app --interpreter none`);
-      await new Promise((r) => setTimeout(r, 2000));
-    } catch {
-      // Proceed to screenshot attempt even if pm2 start check throws
-    }
+    await sandbox.commands
+      .run(`bunx pm2 start "bun run start" --name app --interpreter none`, { cwd: "/home/user/app" })
+      .catch(() => {});
   }
 
   const url = "https://" + sandbox.getHost(3000);
-  const base64Image = await captureProjectScreenshot(projectId, url);
 
-  if (!base64Image) {
+  let serverReady = false;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(4000) });
+      if (res.status < 500) {
+        serverReady = true;
+        break;
+      }
+    } catch {
+      // Server still booting inside sandbox
+    }
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+
+  if (!serverReady) {
     return Response.json(
       {
         success: false,
-        message: "Could not capture live preview. Open the project to verify the server is running.",
+        message: "Live preview server inside sandbox is not responding. Open the project to verify it builds and runs.",
+      },
+      { status: 502 }
+    );
+  }
+
+  const screenshotResult = await captureProjectScreenshotDetailed(projectId, url);
+
+  if (!screenshotResult.image) {
+    return Response.json(
+      {
+        success: false,
+        message: screenshotResult.error
+          ? `Could not capture live preview: ${screenshotResult.error}`
+          : "Could not capture live preview. Open the project to verify the server is running.",
       },
       { status: 502 }
     );
@@ -637,7 +678,7 @@ export const refreshProjectThumbnail = async (
   return Response.json(
     {
       success: true,
-      previewImage: base64Image,
+      previewImage: screenshotResult.image,
       message: "Thumbnail refreshed successfully",
     },
     { status: 200 }
