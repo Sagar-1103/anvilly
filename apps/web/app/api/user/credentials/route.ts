@@ -1,29 +1,7 @@
-import { authOptions } from "@/lib/auth";
-import jwt from "jsonwebtoken";
-import { getServerSession } from "next-auth";
+import { resolveAuthToken } from "@/lib/resolve-auth-token";
 import { NextRequest, NextResponse } from "next/server";
 
 const CREDENTIAL_SERVICE_URL = process.env.CREDENTIAL_SERVICE_URL || "http://127.0.0.1:3002";
-
-async function resolveAuthToken(req: NextRequest): Promise<string | null> {
-  const session = await getServerSession(authOptions);
-  if (session?.jwtToken) return session.jwtToken;
-
-  const authHeader = req.headers.get("authorization");
-  if (authHeader?.toLowerCase().startsWith("bearer ")) {
-    const token = authHeader.slice(7).trim();
-    const secret = process.env.JWT_SECRET;
-    if (token && secret) {
-      try {
-        jwt.verify(token, secret);
-        return token;
-      } catch {
-        return null;
-      }
-    }
-  }
-  return null;
-}
 
 export async function GET(req: NextRequest) {
   const jwtToken = await resolveAuthToken(req);
