@@ -431,10 +431,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerTitle: {
-    fontSize: 12,
+    fontSize: 13.5,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
   countBadge: {
     paddingHorizontal: 6,

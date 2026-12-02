@@ -14,13 +14,14 @@ import {
   Package,
   Key,
   Clock,
+  ChevronRight,
 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
-import type { BuildType } from '../../types/build';
+import type { BuildType, UserExpoTokenInfo } from '../../types/build';
 
 export interface BuildTriggerProps {
-  hasToken: boolean;
+  expoToken: UserExpoTokenInfo | null;
   isLoadingToken?: boolean;
   hasActiveBuild: boolean;
   isTriggering: boolean;
@@ -29,8 +30,7 @@ export interface BuildTriggerProps {
 }
 
 export function BuildTrigger({
-  hasToken,
-  isLoadingToken = false,
+  expoToken,
   hasActiveBuild,
   isTriggering,
   onTriggerBuild,
@@ -38,6 +38,8 @@ export function BuildTrigger({
 }: BuildTriggerProps) {
   const { colors, isDark } = useTheme();
   const [selectedType, setSelectedType] = useState<BuildType>('APK');
+
+  const hasToken = !!expoToken;
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {
@@ -52,14 +54,20 @@ export function BuildTrigger({
     setSelectedType(type);
   };
 
-  const handleStartBuild = () => {
-    if (!hasToken || hasActiveBuild || isTriggering) return;
+  const handlePrimaryPress = () => {
+    if (!hasToken) {
+      triggerHaptic();
+      onOpenTokenSetup();
+      return;
+    }
+    if (hasActiveBuild || isTriggering) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     onTriggerBuild(selectedType);
   };
 
   const isApk = selectedType === 'APK';
-  const canStart = hasToken && !hasActiveBuild && !isTriggering;
+  const isBuildDisabled = hasToken && (hasActiveBuild || isTriggering);
+  const monoFont = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
 
   return (
     <View
@@ -77,16 +85,12 @@ export function BuildTrigger({
           style={[
             styles.iconBox,
             {
-              backgroundColor: isDark
-                ? 'rgba(99, 102, 241, 0.14)'
-                : 'rgba(79, 70, 229, 0.08)',
-              borderColor: isDark
-                ? 'rgba(129, 140, 248, 0.3)'
-                : 'rgba(79, 70, 229, 0.22)',
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
             },
           ]}
         >
-          <Rocket size={17} color="#818CF8" strokeWidth={1.9} />
+          <Rocket size={17} color={colors.text} strokeWidth={1.8} />
         </View>
         <View style={styles.titleWrap}>
           <Text style={[styles.title, { color: colors.text }]}>
@@ -176,15 +180,17 @@ export function BuildTrigger({
           : 'Optimized Android App Bundle (.aab) ready for Google Play Console submission.'}
       </Text>
 
-      {/* Missing Token Prompt */}
-      {!hasToken && !isLoadingToken && (
+      {/* Connected Expo Account Row (only shown when connected) */}
+      {expoToken && (
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Manage Expo Access Token"
           onPress={() => {
             triggerHaptic();
             onOpenTokenSetup();
           }}
           style={({ pressed }) => [
-            styles.tokenPrompt,
+            styles.accountRow,
             {
               backgroundColor: colors.background,
               borderColor: colors.border,
@@ -192,13 +198,23 @@ export function BuildTrigger({
             pressed && { backgroundColor: colors.surfaceElevated },
           ]}
         >
-          <View style={styles.tokenPromptLeft}>
-            <Key size={14} color="#EAB308" strokeWidth={2} />
-            <Text style={[styles.tokenPromptText, { color: colors.text }]}>
-              Expo Access Token required to build
-            </Text>
-          </View>
-          <Text style={styles.tokenPromptAction}>Connect</Text>
+          <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
+          <Text
+            style={[styles.accountText, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            {expoToken.username ? `@${expoToken.username}` : 'Expo Account'}
+          </Text>
+          <Text
+            style={[
+              styles.accountToken,
+              { color: colors.textMuted, fontFamily: monoFont },
+            ]}
+            numberOfLines={1}
+          >
+            {expoToken.tokenPreview}
+          </Text>
+          <ChevronRight size={15} color={colors.textMuted} strokeWidth={2} />
         </Pressable>
       )}
 
@@ -208,53 +224,71 @@ export function BuildTrigger({
           style={[
             styles.activeBanner,
             {
-              backgroundColor: isDark
-                ? 'rgba(59, 130, 246, 0.08)'
-                : 'rgba(59, 130, 246, 0.05)',
-              borderColor: isDark
-                ? 'rgba(59, 130, 246, 0.25)'
-                : 'rgba(59, 130, 246, 0.2)',
+              backgroundColor: colors.background,
+              borderColor: colors.border,
             },
           ]}
         >
-          <Clock size={14} color="#3B82F6" />
-          <Text style={styles.activeText}>
+          <Clock size={14} color={colors.accentBlue} />
+          <Text style={[styles.activeText, { color: colors.textSecondary }]}>
             A cloud build is already running for this project.
           </Text>
         </View>
       )}
 
       {/* Primary CTA */}
-      <Pressable
-        onPress={handleStartBuild}
-        disabled={!canStart}
-        style={({ pressed }) => [
-          styles.ctaBtn,
-          canStart
-            ? { backgroundColor: colors.primary }
-            : {
-                backgroundColor: colors.surfaceElevated,
-                borderWidth: 1,
-                borderColor: colors.border,
+      <View style={styles.ctaGroup}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={handlePrimaryPress}
+          disabled={isBuildDisabled}
+          style={({ pressed }) => [
+            styles.ctaBtn,
+            !isBuildDisabled
+              ? { backgroundColor: colors.primary }
+              : {
+                  backgroundColor: colors.surfaceElevated,
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                },
+            pressed &&
+              !isBuildDisabled && {
+                opacity: 0.88,
+                transform: [{ scale: 0.985 }],
               },
-          pressed && canStart && { opacity: 0.85 },
-        ]}
-      >
-        {isTriggering ? (
-          <ActivityIndicator size="small" color={colors.primaryText} />
-        ) : (
-          <Text
-            style={[
-              styles.ctaBtnText,
-              {
-                color: canStart ? colors.primaryText : colors.textMuted,
-              },
-            ]}
-          >
-            {isApk ? 'Start APK Build' : 'Start AAB Build'}
+          ]}
+        >
+          {isTriggering ? (
+            <ActivityIndicator size="small" color={colors.primaryText} />
+          ) : !hasToken ? (
+            <View style={styles.ctaRow}>
+              <Key size={15} color={colors.primaryText} strokeWidth={2} />
+              <Text style={[styles.ctaBtnText, { color: colors.primaryText }]}>
+                Connect Expo Token
+              </Text>
+            </View>
+          ) : (
+            <Text
+              style={[
+                styles.ctaBtnText,
+                {
+                  color: !isBuildDisabled
+                    ? colors.primaryText
+                    : colors.textMuted,
+                },
+              ]}
+            >
+              {isApk ? 'Start APK Build' : 'Start AAB Build'}
+            </Text>
+          )}
+        </Pressable>
+
+        {!hasToken && (
+          <Text style={[styles.ctaCaption, { color: colors.textMuted }]}>
+            Requires an expo.dev personal access token
           </Text>
         )}
-      </Pressable>
+      </View>
     </View>
   );
 }
@@ -269,12 +303,12 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
+    gap: 12,
   },
   iconBox: {
     width: 38,
     height: 38,
-    borderRadius: 11,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -284,13 +318,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    fontSize: 15.5,
+    fontSize: 16,
     fontWeight: '700',
     letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 12,
-    marginTop: 1,
+    fontSize: 12.5,
+    marginTop: 1.5,
   },
   segmentTrack: {
     flexDirection: 'row',
@@ -310,35 +344,33 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   formatDesc: {
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: 13,
+    lineHeight: 19,
     paddingHorizontal: 2,
   },
-  tokenPrompt: {
+  accountRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: Radius.md,
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 13,
+    borderRadius: 12,
     borderWidth: 1,
-    gap: 8,
   },
-  tokenPromptLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  accountText: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  accountToken: {
     flex: 1,
-  },
-  tokenPromptText: {
-    fontSize: 12.5,
-    fontWeight: '500',
-    flex: 1,
-  },
-  tokenPromptAction: {
-    fontSize: 12.5,
-    fontWeight: '700',
-    color: '#EAB308',
+    fontSize: 12,
+    textAlign: 'right',
+    marginRight: 2,
   },
   activeBanner: {
     flexDirection: 'row',
@@ -346,25 +378,36 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: Radius.md,
+    borderRadius: 12,
     borderWidth: 1,
   },
   activeText: {
     fontSize: 12,
     fontWeight: '500',
-    color: '#3B82F6',
     flex: 1,
   },
+  ctaGroup: {
+    gap: 8,
+  },
   ctaBtn: {
-    height: 46,
-    borderRadius: Radius.md + 2,
+    height: 48,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ctaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   ctaBtnText: {
     fontSize: 14.5,
     fontWeight: '600',
     letterSpacing: -0.1,
+  },
+  ctaCaption: {
+    fontSize: 12,
+    textAlign: 'center',
   },
 });

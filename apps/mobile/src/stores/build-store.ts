@@ -15,6 +15,8 @@ interface BuildState {
 
   expoToken: UserExpoTokenInfo | null;
   isLoadingToken: boolean;
+  isSavingToken: boolean;
+  isDeletingToken: boolean;
   tokenError: string | null;
 
   // Expo Token actions
@@ -41,6 +43,8 @@ export const useBuildStore = create<BuildState>((set, get) => ({
 
   expoToken: null,
   isLoadingToken: false,
+  isSavingToken: false,
+  isDeletingToken: false,
   tokenError: null,
 
   fetchExpoToken: async () => {
@@ -75,7 +79,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
   },
 
   saveExpoToken: async (token: string, username?: string) => {
-    set({ isLoadingToken: true, tokenError: null });
+    set({ isSavingToken: true, tokenError: null });
     try {
       const { data } = await request<{
         success: boolean;
@@ -92,17 +96,17 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       });
 
       if (data.success && data.expoToken) {
-        set({ expoToken: data.expoToken, isLoadingToken: false });
+        set({ expoToken: data.expoToken, isSavingToken: false });
         return true;
       }
       set({
-        isLoadingToken: false,
+        isSavingToken: false,
         tokenError: data.message || 'Failed to save Expo token',
       });
       return false;
     } catch (err: any) {
       set({
-        isLoadingToken: false,
+        isSavingToken: false,
         tokenError: err?.message || 'Failed to verify and save Expo token',
       });
       return false;
@@ -110,7 +114,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
   },
 
   deleteExpoToken: async () => {
-    set({ isLoadingToken: true, tokenError: null });
+    set({ isDeletingToken: true, tokenError: null });
     try {
       const { data } = await request<{ success: boolean; message?: string }>({
         endpoint: '/api/user/expo-token',
@@ -119,17 +123,17 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       });
 
       if (data.success) {
-        set({ expoToken: null, isLoadingToken: false });
+        set({ expoToken: null, isDeletingToken: false });
         return true;
       }
       set({
-        isLoadingToken: false,
+        isDeletingToken: false,
         tokenError: data.message || 'Failed to remove Expo token',
       });
       return false;
     } catch (err: any) {
       set({
-        isLoadingToken: false,
+        isDeletingToken: false,
         tokenError: err?.message || 'Failed to remove Expo token',
       });
       return false;

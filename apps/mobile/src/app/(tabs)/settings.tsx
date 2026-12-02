@@ -196,17 +196,17 @@ export default function SettingsScreen() {
                 <Text style={[styles.itemTitle, { color: colors.text }]}>
                   Expo Access Token
                 </Text>
-                <Text style={[styles.itemSubtitle, { color: colors.textMuted }]}>
+                <Text style={[styles.itemSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
                   {expoToken
                     ? (expoToken.username
-                        ? `@${expoToken.username} · EAS Cloud Builds`
-                        : 'EAS Cloud Builds')
+                        ? `@${expoToken.username} · ${expoToken.tokenPreview}`
+                        : expoToken.tokenPreview)
                     : 'Required for Android APK & AAB builds'}
                 </Text>
               </View>
               <View style={styles.itemRight}>
                 <Text style={[styles.itemValue, { color: colors.textSecondary }]}>
-                  {expoToken ? 'Configured' : 'Set up'}
+                  {expoToken ? 'Connected' : 'Set up'}
                 </Text>
                 <ChevronRight
                   size={16}

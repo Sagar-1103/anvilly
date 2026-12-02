@@ -957,10 +957,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   fieldLabel: {
-    fontSize: 11,
+    fontSize: 13.5,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
     marginBottom: 6,
   },
   providerSegmentTrack: {

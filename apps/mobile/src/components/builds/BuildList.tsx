@@ -134,13 +134,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 4,
+    paddingHorizontal: 2,
   },
   sectionTitle: {
-    fontSize: 12,
+    fontSize: 13.5,
     fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
   },
   titleMeta: {
     flexDirection: 'row',

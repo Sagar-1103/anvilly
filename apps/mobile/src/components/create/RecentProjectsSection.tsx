@@ -265,6 +265,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 2,
   },
   sectionHeaderLeft: {
     flexDirection: 'row',
@@ -272,10 +273,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.6,
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   viewAllBtn: {
     flexDirection: 'row',

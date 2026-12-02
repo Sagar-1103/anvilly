@@ -7,12 +7,11 @@ import {
   Pressable,
   RefreshControl,
   Platform,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ArrowLeft, Key, AlertCircle, X, RotateCw } from 'lucide-react-native';
+import { ArrowLeft, AlertCircle, X, RotateCw } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../../hooks/use-theme';
 import { Radius, Spacing } from '../../../constants/theme';
@@ -119,49 +118,6 @@ export default function ProjectBuildsScreen() {
             {projectName}
           </Text>
         </View>
-
-        <Pressable
-          onPress={() => {
-            triggerHaptic();
-            setShowTokenModal(true);
-          }}
-          style={({ pressed }) => [
-            styles.tokenChip,
-            {
-              backgroundColor: expoToken
-                ? isDark
-                  ? 'rgba(16, 185, 129, 0.12)'
-                  : 'rgba(16, 185, 129, 0.08)'
-                : colors.surfaceElevated,
-              borderColor: expoToken
-                ? isDark
-                  ? 'rgba(16, 185, 129, 0.3)'
-                  : 'rgba(16, 185, 129, 0.25)'
-                : colors.border,
-            },
-            pressed && { opacity: 0.7 },
-          ]}
-        >
-          {isLoadingToken && !expoToken ? (
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-          ) : (
-            <Key
-              size={12}
-              color={expoToken ? colors.success : colors.textSecondary}
-              strokeWidth={2}
-            />
-          )}
-          <Text
-            style={[
-              styles.tokenChipText,
-              {
-                color: expoToken ? colors.success : colors.textSecondary,
-              },
-            ]}
-          >
-            {expoToken ? 'Token Active' : 'Expo Token'}
-          </Text>
-        </Pressable>
       </View>
 
       <ScrollView
@@ -203,7 +159,7 @@ export default function ProjectBuildsScreen() {
         )}
 
         <BuildTrigger
-          hasToken={!!expoToken}
+          expoToken={expoToken}
           isLoadingToken={isLoadingToken}
           hasActiveBuild={hasActiveBuild}
           isTriggering={isTriggeringBuild}
@@ -259,19 +215,6 @@ const styles = StyleSheet.create({
   projectName: {
     fontSize: 11.5,
     marginTop: 1,
-  },
-  tokenChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  tokenChipText: {
-    fontSize: 11.5,
-    fontWeight: '600',
   },
   scrollContent: {
     paddingHorizontal: Spacing.md,

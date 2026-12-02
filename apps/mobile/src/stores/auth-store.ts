@@ -139,6 +139,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       cancelingBuildId: null,
       buildError: null,
       isLoadingToken: false,
+      isSavingToken: false,
+      isDeletingToken: false,
       tokenError: null,
     });
     set({

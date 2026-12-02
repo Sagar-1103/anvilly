@@ -9,27 +9,29 @@ import {
   ActivityIndicator,
   Linking,
   Platform,
-  Alert,
   KeyboardAvoidingView,
   Animated,
+  ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import {
-  Key,
   ExternalLink,
   Eye,
   EyeOff,
   Trash2,
   X,
-  ShieldCheck,
   Check,
   ClipboardPaste,
   AlertCircle,
+  ShieldCheck,
+  RefreshCw,
 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
 import { useBuildStore } from '../../stores/build-store';
+import { AppAlert, type AppAlertConfig } from '../ui/AppAlert';
 
 export interface ExpoTokenSetupModalProps {
   visible: boolean;
@@ -41,13 +43,14 @@ export function ExpoTokenSetupModal({
   onClose,
 }: ExpoTokenSetupModalProps) {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const {
     expoToken,
-    isLoadingToken,
+    isSavingToken,
+    isDeletingToken,
     tokenError,
     saveExpoToken,
     deleteExpoToken,
-    fetchExpoToken,
     clearBuildError,
   } = useBuildStore();
 
@@ -55,21 +58,25 @@ export function ExpoTokenSetupModal({
   const [showSecret, setShowSecret] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
   const slideAnim = useRef(new Animated.Value(300)).current;
+
+  const isMutating = isSavingToken || isDeletingToken;
 
   useEffect(() => {
     if (visible) {
       clearBuildError();
-      fetchExpoToken();
       setIsEditing(false);
       setTokenInput('');
       setShowSecret(false);
+      setIsFocused(false);
+      setAppAlert(null);
 
       slideAnim.setValue(300);
       Animated.spring(slideAnim, {
         toValue: 0,
-        damping: 24,
-        stiffness: 240,
+        damping: 28,
+        stiffness: 280,
         mass: 0.9,
         useNativeDriver: true,
       }).start();
@@ -84,12 +91,19 @@ export function ExpoTokenSetupModal({
     }
   };
 
+  const handleRequestClose = () => {
+    if (isMutating) return;
+    onClose();
+  };
+
   const handleOpenExpoSettings = () => {
+    if (isMutating) return;
     triggerHaptic();
     Linking.openURL('https://expo.dev/settings/access-tokens');
   };
 
   const handlePaste = async () => {
+    if (isMutating) return;
     triggerHaptic();
     try {
       const text = await Clipboard.getStringAsync();
@@ -100,91 +114,89 @@ export function ExpoTokenSetupModal({
     } catch {}
   };
 
+  const handleClearInput = () => {
+    if (isMutating) return;
+    triggerHaptic();
+    setTokenInput('');
+    if (tokenError) clearBuildError();
+  };
+
   const handleSave = async () => {
-    if (!tokenInput.trim() || isLoadingToken) return;
+    if (!tokenInput.trim() || isMutating) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     const success = await saveExpoToken(tokenInput.trim());
     if (success) {
       triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
       setIsEditing(false);
       setTokenInput('');
+      onClose();
     }
   };
 
   const handleDelete = () => {
+    if (isMutating) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    const doDelete = async () => {
-      const success = await deleteExpoToken();
-      if (success) {
-        setIsEditing(false);
-      }
-    };
-
-    if (Platform.OS === 'web') {
-      if (window.confirm('Remove your Expo access token?')) {
-        doDelete();
-      }
-    } else {
-      Alert.alert(
-        'Remove Expo Token',
+    setAppAlert({
+      kind: 'confirm',
+      title: 'Remove Expo Token',
+      message:
         'Are you sure you want to remove your Expo Access Token? You will need to re-add it to start new cloud builds.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Remove', style: 'destructive', onPress: doDelete },
-        ]
-      );
-    }
+      buttons: [
+        { label: 'Cancel', variant: 'cancel', onPress: () => {} },
+        {
+          label: 'Remove',
+          variant: 'destructive',
+          onPress: async () => {
+            const success = await deleteExpoToken();
+            if (success) {
+              triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
+              setIsEditing(false);
+              onClose();
+            }
+          },
+        },
+      ],
+    });
   };
 
-  const canSave = tokenInput.trim().length > 0 && !isLoadingToken;
+  const canSave = tokenInput.trim().length > 0 && !isMutating;
   const monoFont = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
+  const showConfigured = !!expoToken && !isEditing;
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    <>
+      <Modal
+        visible={visible}
+        transparent
+        statusBarTranslucent
+        animationType="fade"
+        onRequestClose={handleRequestClose}
       >
-        <Pressable style={styles.backdrop} onPress={onClose} />
-        <Animated.View
-          style={[
-            styles.sheetContainer,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
-              transform: [{ translateY: slideAnim }],
-            },
-          ]}
+        <KeyboardAvoidingView
+          style={styles.overlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
-          <View style={styles.handleBarWrap}>
-            <View
-              style={[styles.handleBar, { backgroundColor: colors.border }]}
-            />
-          </View>
-
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <View style={styles.headerLeft}>
+          <Pressable style={styles.backdrop} onPress={handleRequestClose} />
+          <Animated.View
+            style={[
+              styles.sheetContainer,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                paddingBottom: Math.max(insets.bottom, 16) + 12,
+                transform: [{ translateY: slideAnim }],
+              },
+            ]}
+          >
+            {/* Drag Handle */}
+            <View style={styles.handleBarWrap}>
               <View
-                style={[
-                  styles.iconBadge,
-                  {
-                    backgroundColor: isDark
-                      ? 'rgba(99, 102, 241, 0.14)'
-                      : 'rgba(79, 70, 229, 0.08)',
-                    borderColor: isDark
-                      ? 'rgba(129, 140, 248, 0.3)'
-                      : 'rgba(79, 70, 229, 0.22)',
-                  },
-                ]}
-              >
-                <Key size={17} color="#818CF8" strokeWidth={1.9} />
-              </View>
+                style={[styles.handleBar, { backgroundColor: colors.border }]}
+              />
+            </View>
+
+            {/* Header */}
+            <View style={styles.headerRow}>
               <View style={styles.headerTextWrap}>
                 <Text style={[styles.title, { color: colors.text }]}>
                   Expo Access Token
@@ -192,310 +204,488 @@ export function ExpoTokenSetupModal({
                 <Text
                   style={[styles.subtitle, { color: colors.textSecondary }]}
                 >
-                  Encrypted vault for EAS cloud builds
+                  {showConfigured
+                    ? 'Connected to your Expo account for EAS cloud builds'
+                    : 'Connect your expo.dev account to build APKs and AABs'}
                 </Text>
               </View>
-            </View>
-            <Pressable
-              onPress={onClose}
-              hitSlop={10}
-              style={[
-                styles.closeBtn,
-                {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <X size={16} color={colors.textSecondary} />
-            </Pressable>
-          </View>
-
-          {isLoadingToken && !expoToken && !isEditing ? (
-            <View style={styles.loadingSection}>
-              <ActivityIndicator size="small" color="#818CF8" />
-              <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
-                Checking Expo token status...
-              </Text>
-            </View>
-          ) : expoToken && !isEditing ? (
-            <View style={styles.configuredSection}>
-              <View
-                style={[
-                  styles.savedCard,
-                  {
-                    backgroundColor: colors.background,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <View style={styles.savedCardHeader}>
-                  <View style={styles.securePill}>
-                    <ShieldCheck size={13.5} color={colors.success} />
-                    <Text
-                      style={[styles.securePillText, { color: colors.success }]}
-                    >
-                      Connected & Encrypted
-                    </Text>
-                  </View>
-                  <Text style={[styles.tokenDate, { color: colors.textMuted }]}>
-                    AES-256
-                  </Text>
-                </View>
-
-                <View style={styles.tokenDataRow}>
-                  <Text
-                    style={[styles.dataLabel, { color: colors.textSecondary }]}
-                  >
-                    Token
-                  </Text>
-                  <Text
-                    style={[
-                      styles.dataValueMono,
-                      { color: colors.text, fontFamily: monoFont },
-                    ]}
-                  >
-                    {expoToken.tokenPreview}
-                  </Text>
-                </View>
-
-                {expoToken.username ? (
-                  <View style={styles.tokenDataRow}>
-                    <Text
-                      style={[styles.dataLabel, { color: colors.textSecondary }]}
-                    >
-                      Expo Account
-                    </Text>
-                    <Text style={[styles.dataValue, { color: colors.text }]}>
-                      @{expoToken.username}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <View style={styles.buttonActionRow}>
-                <Pressable
-                  onPress={() => {
-                    triggerHaptic();
-                    setIsEditing(true);
-                  }}
-                  style={({ pressed }) => [
-                    styles.replaceBtn,
-                    {
-                      backgroundColor: colors.surfaceElevated,
-                      borderColor: colors.border,
-                    },
-                    pressed && { opacity: 0.7 },
-                  ]}
-                >
-                  <Text style={[styles.replaceBtnText, { color: colors.text }]}>
-                    Replace Token
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  onPress={handleDelete}
-                  disabled={isLoadingToken}
-                  style={({ pressed }) => [
-                    styles.deleteBtn,
-                    {
-                      backgroundColor: colors.dangerBg,
-                      borderColor: colors.dangerBorder,
-                    },
-                    pressed && { opacity: 0.7 },
-                  ]}
-                >
-                  {isLoadingToken ? (
-                    <ActivityIndicator size="small" color={colors.danger} />
-                  ) : (
-                    <>
-                      <Trash2 size={14.5} color={colors.danger} />
-                      <Text
-                        style={[styles.deleteBtnText, { color: colors.danger }]}
-                      >
-                        Remove
-                      </Text>
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            </View>
-          ) : (
-            <View style={styles.formSection}>
-              {/* Create Token Guide Row */}
               <Pressable
-                onPress={handleOpenExpoSettings}
+                onPress={handleRequestClose}
+                disabled={isMutating}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
                 style={({ pressed }) => [
-                  styles.guideRow,
-                  {
-                    backgroundColor: colors.background,
-                    borderColor: colors.border,
-                  },
-                  pressed && { backgroundColor: colors.surfaceElevated },
+                  styles.closeBtn,
+                  { backgroundColor: colors.surfaceElevated },
+                  isMutating && { opacity: 0.45 },
+                  pressed && !isMutating && { opacity: 0.7 },
                 ]}
               >
-                <View style={styles.guideTextWrap}>
-                  <Text style={[styles.guideTitle, { color: colors.text }]}>
-                    Generate a token on expo.dev
+                <X size={17} color={colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+              contentContainerStyle={styles.scrollBody}
+            >
+              {isMutating ? (
+                <View style={styles.loadingSection}>
+                  <ActivityIndicator size="small" color={colors.text} />
+                  <Text style={[styles.loadingTitle, { color: colors.text }]}>
+                    {isDeletingToken
+                      ? 'Removing Expo token...'
+                      : 'Verifying with Expo...'}
                   </Text>
                   <Text
-                    style={[styles.guideSub, { color: colors.textSecondary }]}
+                    style={[styles.loadingSub, { color: colors.textMuted }]}
                   >
-                    Account Settings → Access Tokens → Create
+                    {isDeletingToken
+                      ? 'Disconnecting your Expo account from this vault'
+                      : 'Validating and encrypting your access token'}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.externalBadge,
-                    {
-                      backgroundColor: colors.surfaceElevated,
-                      borderColor: colors.border,
-                    },
-                  ]}
-                >
-                  <ExternalLink size={13} color="#818CF8" strokeWidth={2} />
-                </View>
-              </Pressable>
-
-              {tokenError && (
-                <View
-                  style={[
-                    styles.errorBanner,
-                    {
-                      backgroundColor: colors.dangerBg,
-                      borderColor: colors.dangerBorder,
-                    },
-                  ]}
-                >
-                  <AlertCircle size={14.5} color={colors.danger} />
-                  <Text style={[styles.errorText, { color: colors.danger }]}>
-                    {tokenError}
-                  </Text>
-                </View>
-              )}
-
-              {/* Token Input */}
-              <View style={styles.inputGroup}>
-                <Text
-                  style={[styles.inputLabel, { color: colors.textSecondary }]}
-                >
-                  Personal Access Token
-                </Text>
-                <View
-                  style={[
-                    styles.inputWrapper,
-                    {
-                      backgroundColor: colors.background,
-                      borderColor: isFocused ? '#818CF8' : colors.border,
-                    },
-                  ]}
-                >
-                  <TextInput
-                    value={tokenInput}
-                    onChangeText={(t) => {
-                      setTokenInput(t);
-                      if (tokenError) clearBuildError();
-                    }}
-                    onFocus={() => setIsFocused(true)}
-                    onBlur={() => setIsFocused(false)}
-                    placeholder="Paste expo_tok_..."
-                    placeholderTextColor={colors.textMuted}
-                    secureTextEntry={!showSecret}
-                    autoCapitalize="none"
-                    autoCorrect={false}
+              ) : showConfigured ? (
+                <View style={styles.configuredSection}>
+                  <View
                     style={[
-                      styles.inputField,
-                      { color: colors.text, fontFamily: monoFont },
+                      styles.savedCard,
+                      {
+                        backgroundColor: colors.background,
+                        borderColor: colors.border,
+                      },
                     ]}
-                  />
+                  >
+                    {/* Account Identity Header */}
+                    <View style={styles.savedHeader}>
+                      <View style={styles.avatarCircleWrap}>
+                        <View
+                          style={[
+                            styles.avatarCircle,
+                            {
+                              backgroundColor: colors.surfaceElevated,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.avatarLetter,
+                              { color: colors.text },
+                            ]}
+                          >
+                            {(expoToken.username?.[0] || 'E').toUpperCase()}
+                          </Text>
+                        </View>
+                        <View style={styles.accountTextBlock}>
+                          <Text
+                            style={[styles.savedAccount, { color: colors.text }]}
+                            numberOfLines={1}
+                          >
+                            {expoToken.username
+                              ? `@${expoToken.username}`
+                              : 'Expo Account'}
+                          </Text>
+                          <Text
+                            style={[
+                              styles.savedSub,
+                              { color: colors.textMuted },
+                            ]}
+                          >
+                            EAS Cloud Builds
+                          </Text>
+                        </View>
+                      </View>
 
-                  {!tokenInput && (
+                      <View
+                        style={[
+                          styles.activePill,
+                          {
+                            backgroundColor: colors.successBg,
+                            borderColor: isDark
+                              ? 'rgba(74, 222, 128, 0.28)'
+                              : 'rgba(22, 163, 74, 0.24)',
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.statusDot,
+                            { backgroundColor: colors.success },
+                          ]}
+                        />
+                        <Text
+                          style={[
+                            styles.activePillText,
+                            { color: colors.success },
+                          ]}
+                        >
+                          Active
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View
+                      style={[
+                        styles.cardDivider,
+                        { backgroundColor: colors.border },
+                      ]}
+                    />
+
+                    {/* Key-Value Token Details */}
+                    <View style={styles.detailRows}>
+                      <View style={styles.detailRow}>
+                        <Text
+                          style={[
+                            styles.detailLabel,
+                            { color: colors.textSecondary },
+                          ]}
+                        >
+                          Access Token
+                        </Text>
+                        <View
+                          style={[
+                            styles.tokenChip,
+                            {
+                              backgroundColor: colors.surfaceElevated,
+                              borderColor: colors.border,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.savedPreview,
+                              { color: colors.text, fontFamily: monoFont },
+                            ]}
+                          >
+                            {expoToken.tokenPreview}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.detailRow}>
+                        <Text
+                          style={[
+                            styles.detailLabel,
+                            { color: colors.textSecondary },
+                          ]}
+                        >
+                          Encryption
+                        </Text>
+                        <View style={styles.encryptionValue}>
+                          <ShieldCheck
+                            size={13.5}
+                            color={colors.textMuted}
+                            strokeWidth={2}
+                          />
+                          <Text
+                            style={[
+                              styles.savedMeta,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            AES-256 Vault
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
+                  </View>
+
+                  {tokenError && (
+                    <View
+                      style={[
+                        styles.errorBanner,
+                        {
+                          backgroundColor: colors.dangerBg,
+                          borderColor: colors.dangerBorder,
+                        },
+                      ]}
+                    >
+                      <AlertCircle size={14.5} color={colors.danger} />
+                      <Text
+                        style={[styles.errorText, { color: colors.danger }]}
+                      >
+                        {tokenError}
+                      </Text>
+                    </View>
+                  )}
+
+                  <View style={styles.configuredActions}>
                     <Pressable
-                      onPress={handlePaste}
-                      hitSlop={6}
+                      onPress={() => {
+                        triggerHaptic();
+                        clearBuildError();
+                        setIsEditing(true);
+                      }}
+                      disabled={isDeletingToken}
                       style={({ pressed }) => [
-                        styles.pasteBtn,
+                        styles.replaceBtn,
                         {
                           backgroundColor: colors.surfaceElevated,
                           borderColor: colors.border,
                         },
-                        pressed && { opacity: 0.65 },
+                        pressed && {
+                          opacity: 0.8,
+                          transform: [{ scale: 0.985 }],
+                        },
                       ]}
                     >
-                      <ClipboardPaste
-                        size={12}
-                        color={colors.textSecondary}
+                      <RefreshCw
+                        size={14.5}
+                        color={colors.text}
+                        strokeWidth={2}
                       />
                       <Text
-                        style={[
-                          styles.pasteText,
-                          { color: colors.textSecondary },
-                        ]}
+                        style={[styles.replaceBtnText, { color: colors.text }]}
                       >
-                        Paste
+                        Replace Token
                       </Text>
                     </Pressable>
-                  )}
 
-                  <Pressable
-                    onPress={() => setShowSecret((v) => !v)}
-                    hitSlop={8}
-                    style={styles.eyeBtn}
-                  >
-                    {showSecret ? (
-                      <EyeOff size={16} color={colors.textMuted} />
-                    ) : (
-                      <Eye size={16} color={colors.textMuted} />
-                    )}
-                  </Pressable>
+                    <Pressable
+                      onPress={handleDelete}
+                      disabled={isDeletingToken}
+                      accessibilityRole="button"
+                      accessibilityLabel="Remove Expo Access Token"
+                      style={({ pressed }) => [
+                        styles.removeBtn,
+                        {
+                          backgroundColor: colors.dangerBg,
+                          borderColor: colors.dangerBorder,
+                        },
+                        pressed && {
+                          opacity: 0.8,
+                          transform: [{ scale: 0.985 }],
+                        },
+                      ]}
+                    >
+                      {isDeletingToken ? (
+                        <ActivityIndicator size="small" color={colors.danger} />
+                      ) : (
+                        <>
+                          <Trash2
+                            size={14.5}
+                            color={colors.danger}
+                            strokeWidth={2}
+                          />
+                          <Text
+                            style={[
+                              styles.removeBtnText,
+                              { color: colors.danger },
+                            ]}
+                          >
+                            Remove
+                          </Text>
+                        </>
+                      )}
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-
-              {/* Actions */}
-              <View style={styles.formActionRow}>
-                {expoToken && (
+              ) : (
+                <View style={styles.formSection}>
+                  {/* Create Token Guide Row */}
                   <Pressable
-                    onPress={() => {
-                      triggerHaptic();
-                      setIsEditing(false);
-                    }}
+                    onPress={handleOpenExpoSettings}
                     style={({ pressed }) => [
-                      styles.cancelBtn,
+                      styles.guideRow,
                       {
-                        backgroundColor: colors.surfaceElevated,
+                        backgroundColor: colors.background,
                         borderColor: colors.border,
                       },
-                      pressed && { opacity: 0.7 },
+                      pressed && { backgroundColor: colors.surfaceElevated },
                     ]}
                   >
-                    <Text style={[styles.cancelBtnText, { color: colors.text }]}>
-                      Cancel
-                    </Text>
-                  </Pressable>
-                )}
-
-                <Pressable
-                  onPress={handleSave}
-                  disabled={!canSave}
-                  style={({ pressed }) => [
-                    styles.saveBtn,
-                    canSave
-                      ? { backgroundColor: colors.primary }
-                      : {
-                          backgroundColor: colors.surfaceElevated,
-                          borderWidth: 1,
-                          borderColor: colors.border,
-                        },
-                    pressed && canSave && { opacity: 0.85 },
-                  ]}
-                >
-                  {isLoadingToken ? (
-                    <ActivityIndicator
-                      size="small"
-                      color={colors.primaryText}
+                    <View style={styles.guideTextWrap}>
+                      <Text style={[styles.guideTitle, { color: colors.text }]}>
+                        Generate a token on expo.dev
+                      </Text>
+                      <Text
+                        style={[styles.guideSub, { color: colors.textMuted }]}
+                      >
+                        Account Settings → Access Tokens → Create
+                      </Text>
+                    </View>
+                    <ExternalLink
+                      size={15}
+                      color={colors.textSecondary}
+                      strokeWidth={1.9}
                     />
-                  ) : (
-                    <>
+                  </Pressable>
+
+                  {/* Token Input */}
+                  <View style={styles.inputGroup}>
+                    <Text
+                      style={[
+                        styles.inputLabel,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      Personal Access Token
+                    </Text>
+                    <View
+                      style={[
+                        styles.inputWrapper,
+                        {
+                          backgroundColor: colors.background,
+                          borderColor: tokenError
+                            ? colors.dangerBorder
+                            : isFocused
+                              ? colors.textSecondary
+                              : colors.border,
+                        },
+                      ]}
+                    >
+                      <TextInput
+                        value={tokenInput}
+                        onChangeText={(t) => {
+                          setTokenInput(t);
+                          if (tokenError) clearBuildError();
+                        }}
+                        onFocus={() => setIsFocused(true)}
+                        onBlur={() => setIsFocused(false)}
+                        onSubmitEditing={handleSave}
+                        returnKeyType="done"
+                        placeholder="Paste expo_tok_..."
+                        placeholderTextColor={colors.textMuted}
+                        secureTextEntry={!showSecret}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        autoComplete="off"
+                        textContentType="password"
+                        selectionColor={colors.primary}
+                        style={[
+                          styles.inputField,
+                          { color: colors.text, fontFamily: monoFont },
+                        ]}
+                      />
+
+                      {!tokenInput ? (
+                        <Pressable
+                          onPress={handlePaste}
+                          hitSlop={6}
+                          style={({ pressed }) => [
+                            styles.pasteBtn,
+                            {
+                              backgroundColor: colors.surfaceElevated,
+                              borderColor: colors.border,
+                            },
+                            pressed && { opacity: 0.65 },
+                          ]}
+                        >
+                          <ClipboardPaste
+                            size={12}
+                            color={colors.textSecondary}
+                          />
+                          <Text
+                            style={[
+                              styles.pasteText,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            Paste
+                          </Text>
+                        </Pressable>
+                      ) : (
+                        <Pressable
+                          onPress={handleClearInput}
+                          hitSlop={8}
+                          accessibilityLabel="Clear token input"
+                          style={styles.clearInputBtn}
+                        >
+                          <X size={14} color={colors.textMuted} />
+                        </Pressable>
+                      )}
+
+                      <Pressable
+                        onPress={() => setShowSecret((v) => !v)}
+                        hitSlop={8}
+                        accessibilityLabel={
+                          showSecret ? 'Hide token' : 'Show token'
+                        }
+                        style={styles.eyeBtn}
+                      >
+                        {showSecret ? (
+                          <EyeOff size={16} color={colors.textMuted} />
+                        ) : (
+                          <Eye size={16} color={colors.textMuted} />
+                        )}
+                      </Pressable>
+                    </View>
+
+                    {tokenError ? (
+                      <View
+                        style={[
+                          styles.errorBanner,
+                          {
+                            backgroundColor: colors.dangerBg,
+                            borderColor: colors.dangerBorder,
+                          },
+                        ]}
+                      >
+                        <AlertCircle size={14} color={colors.danger} />
+                        <Text
+                          style={[styles.errorText, { color: colors.danger }]}
+                        >
+                          {tokenError}
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text
+                        style={[styles.helperNote, { color: colors.textMuted }]}
+                      >
+                        Verified directly with Expo and encrypted with AES-256.
+                      </Text>
+                    )}
+                  </View>
+
+                  {/* Actions */}
+                  <View style={styles.formActionRow}>
+                    {expoToken && (
+                      <Pressable
+                        onPress={() => {
+                          triggerHaptic();
+                          clearBuildError();
+                          setIsEditing(false);
+                        }}
+                        style={({ pressed }) => [
+                          styles.cancelBtn,
+                          {
+                            backgroundColor: colors.surfaceElevated,
+                            borderColor: colors.border,
+                          },
+                          pressed && { opacity: 0.7 },
+                        ]}
+                      >
+                        <Text
+                          style={[styles.cancelBtnText, { color: colors.text }]}
+                        >
+                          Cancel
+                        </Text>
+                      </Pressable>
+                    )}
+
+                    <Pressable
+                      onPress={handleSave}
+                      disabled={!canSave}
+                      style={({ pressed }) => [
+                        styles.saveBtn,
+                        canSave
+                          ? { backgroundColor: colors.primary }
+                          : {
+                              backgroundColor: colors.surfaceElevated,
+                              borderWidth: 1,
+                              borderColor: colors.border,
+                            },
+                        pressed &&
+                          canSave && {
+                            opacity: 0.88,
+                            transform: [{ scale: 0.985 }],
+                          },
+                      ]}
+                    >
                       <Check
                         size={15}
                         color={canSave ? colors.primaryText : colors.textMuted}
@@ -511,17 +701,19 @@ export function ExpoTokenSetupModal({
                           },
                         ]}
                       >
-                        Verify & Save Token
+                        Verify & Save
                       </Text>
-                    </>
-                  )}
-                </Pressable>
-              </View>
-            </View>
-          )}
-        </Animated.View>
-      </KeyboardAvoidingView>
-    </Modal>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            </ScrollView>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <AppAlert config={appAlert} onDismiss={() => setAppAlert(null)} />
+    </>
   );
 }
 
@@ -540,8 +732,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingHorizontal: Spacing.lg,
     paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 38 : Spacing.xl,
-    gap: 14,
+    maxHeight: '88%',
+    gap: 16,
+  },
+  scrollBody: {
+    paddingBottom: 2,
   },
   handleBarWrap: {
     alignItems: 'center',
@@ -554,125 +749,173 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 12,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    flex: 1,
-  },
-  iconBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   headerTextWrap: {
     flex: 1,
   },
   title: {
-    fontSize: 16.5,
+    fontSize: 18,
     fontWeight: '700',
-    letterSpacing: -0.3,
+    letterSpacing: -0.35,
   },
   subtitle: {
-    fontSize: 12,
-    marginTop: 1.5,
+    fontSize: 12.5,
+    marginTop: 3,
+    lineHeight: 17,
   },
   closeBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  loadingSection: {
+    paddingVertical: Spacing.xl + 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  loadingTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  loadingSub: {
+    fontSize: 12.5,
   },
   configuredSection: {
     gap: 14,
-  },
-  loadingSection: {
-    paddingVertical: Spacing.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  loadingText: {
-    fontSize: 13,
-    fontWeight: '500',
   },
   savedCard: {
     borderRadius: Radius.lg,
     borderWidth: 1,
     padding: Spacing.md,
-    gap: 12,
+    gap: 14,
   },
-  savedCardHeader: {
+  savedHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
   },
-  securePill: {
+  avatarCircleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+    flex: 1,
+    minWidth: 0,
+  },
+  avatarCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarLetter: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  accountTextBlock: {
+    flex: 1,
+    minWidth: 0,
+  },
+  savedAccount: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: -0.2,
+  },
+  savedSub: {
+    fontSize: 12,
+    marginTop: 1,
+  },
+  activePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 4.5,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  statusDot: {
+    width: 6.5,
+    height: 6.5,
+    borderRadius: 3.25,
+  },
+  activePillText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  cardDivider: {
+    height: StyleSheet.hairlineWidth,
+  },
+  detailRows: {
+    gap: 11,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  detailLabel: {
+    fontSize: 13,
+  },
+  tokenChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+  },
+  savedPreview: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  encryptionValue: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  securePillText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  tokenDate: {
-    fontSize: 11,
+  savedMeta: {
+    fontSize: 12.5,
     fontWeight: '500',
   },
-  tokenDataRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  dataLabel: {
-    fontSize: 13,
-  },
-  dataValue: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  dataValueMono: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  buttonActionRow: {
+  configuredActions: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
   replaceBtn: {
     flex: 1,
-    height: 44,
+    height: 48,
     borderRadius: 12,
     borderWidth: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 7,
   },
   replaceBtnText: {
     fontSize: 14,
     fontWeight: '600',
   },
-  deleteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 44,
-    paddingHorizontal: 16,
+  removeBtn: {
+    height: 48,
+    paddingHorizontal: 18,
     borderRadius: 12,
     borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
-  deleteBtnText: {
+  removeBtnText: {
     fontSize: 14,
     fontWeight: '600',
   },
@@ -684,7 +927,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
-    paddingHorizontal: 13,
+    minHeight: 52,
+    paddingHorizontal: 14,
     paddingVertical: 11,
     borderRadius: Radius.lg,
     borderWidth: 1,
@@ -693,20 +937,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   guideTitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '600',
   },
   guideSub: {
     fontSize: 11.5,
     marginTop: 2,
-  },
-  externalBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   errorBanner: {
     flexDirection: 'row',
@@ -714,13 +950,15 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: Radius.md,
+    borderRadius: 12,
     borderWidth: 1,
+    marginTop: 2,
   },
   errorText: {
     fontSize: 12.5,
     fontWeight: '500',
     flex: 1,
+    lineHeight: 17,
   },
   inputGroup: {
     gap: 7,
@@ -733,7 +971,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 48,
-    borderRadius: Radius.lg,
+    borderRadius: 12,
     borderWidth: 1,
     paddingLeft: 13,
     paddingRight: 8,
@@ -757,8 +995,15 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '600',
   },
+  clearInputBtn: {
+    padding: 6,
+  },
   eyeBtn: {
     padding: 6,
+  },
+  helperNote: {
+    fontSize: 11.5,
+    paddingHorizontal: 2,
   },
   formActionRow: {
     flexDirection: 'row',
@@ -767,9 +1012,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   cancelBtn: {
-    height: 46,
+    height: 48,
     paddingHorizontal: 18,
-    borderRadius: Radius.md + 2,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -780,15 +1025,15 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     flex: 1,
-    height: 46,
-    borderRadius: Radius.md + 2,
+    height: 48,
+    borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
   saveBtnText: {
-    fontSize: 14,
+    fontSize: 14.5,
     fontWeight: '600',
   },
 });
