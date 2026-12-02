@@ -1,55 +1,26 @@
 import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { formatOAuthError, useAuthStore } from '../stores/auth-store';
+import { useAuthStore } from '../stores/auth-store';
 import { Colors } from '../constants/theme';
 
 WebBrowser.maybeCompleteAuthSession();
 
+// Handles deep-link fallback if OS routes anvilly://auth-callback directly
 export default function AuthCallbackScreen() {
-  const { code, error } = useLocalSearchParams<{
-    code?: string;
-    error?: string;
-  }>();
-  const { isAuthenticated, exchangeOAuthCode, setAuthError } = useAuthStore();
+  const { isAuthenticated, oauthProvider } = useAuthStore();
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function resolveCallback() {
-      if (isAuthenticated) {
-        router.replace('/(tabs)' as any);
-        return;
-      }
-
-      if (typeof error === 'string' && error) {
-        if (error !== 'cancelled' && error !== 'access_denied') {
-          setAuthError(formatOAuthError(error));
-        }
-        router.replace('/(auth)' as any);
-        return;
-      }
-
-      if (typeof code === 'string' && code) {
-        const ok = await exchangeOAuthCode(code);
-        if (cancelled) return;
-        if (ok) {
-          router.replace('/(tabs)' as any);
-        } else {
-          router.replace('/(auth)' as any);
-        }
-        return;
-      }
-
-      router.replace('/(auth)' as any);
+    if (isAuthenticated) {
+      router.replace('/(tabs)' as any);
+      return;
     }
 
-    resolveCallback();
-    return () => {
-      cancelled = true;
-    };
-  }, [code, error, isAuthenticated, exchangeOAuthCode, setAuthError]);
+    if (!oauthProvider) {
+      router.replace('/(auth)' as any);
+    }
+  }, [isAuthenticated, oauthProvider]);
 
   return (
     <View style={styles.container}>

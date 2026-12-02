@@ -34,11 +34,10 @@ export const env = {
     lockTtlSeconds: optionalNumberEnv("LOCK_TTL_SECONDS", 2 * 60), // 2 mins
     credentialServiceUrl: requiredEnv("CREDENTIAL_SERVICE_URL"),
     internalServiceSecret: requiredEnv("INTERNAL_SERVICE_SECRET"),
-    publicBackendUrl: requiredEnv("PUBLIC_BACKEND_URL"),
-    googleClientId: requiredEnv("GOOGLE_CLIENT_ID"),
-    googleClientSecret: requiredEnv("GOOGLE_CLIENT_SECRET"),
-    githubClientId: requiredEnv("AUTH_GITHUB_ID"),
-    githubClientSecret: requiredEnv("AUTH_GITHUB_SECRET"),
-    discordClientId: requiredEnv("DISCORD_CLIENT_ID"),
-    discordClientSecret: requiredEnv("DISCORD_CLIENT_SECRET"),
+    googleClientId: optionalEnv("GOOGLE_CLIENT_ID", ""),
+    googleClientSecret: optionalEnv("GOOGLE_CLIENT_SECRET", ""),
+    githubClientId: optionalEnv("AUTH_GITHUB_ID", ""),
+    githubClientSecret: optionalEnv("AUTH_GITHUB_SECRET", ""),
+    discordClientId: optionalEnv("DISCORD_CLIENT_ID", ""),
+    discordClientSecret: optionalEnv("DISCORD_CLIENT_SECRET", ""),
 }

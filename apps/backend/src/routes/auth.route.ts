@@ -1,14 +1,14 @@
 import { Router } from "../lib/router";
 import {
-  exchangeMobileOAuthCode,
-  handleMobileOAuthCallback,
-  startMobileOAuth,
+  loginWithDiscord,
+  loginWithGithub,
+  loginWithGoogle,
 } from "../controllers/auth.controller";
 
 const authRouter = new Router();
 
-authRouter.get("/oauth/start/:provider", startMobileOAuth);
-authRouter.get("/oauth/callback/:provider", handleMobileOAuthCallback);
-authRouter.post("/oauth/exchange", exchangeMobileOAuthCode);
+authRouter.post("/oauth/google", loginWithGoogle);
+authRouter.post("/oauth/github", loginWithGithub);
+authRouter.post("/oauth/discord", loginWithDiscord);
 
 export default authRouter;

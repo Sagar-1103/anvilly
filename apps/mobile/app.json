@@ -8,9 +8,11 @@
     "scheme": "anvilly",
     "userInterfaceStyle": "dark",
     "ios": {
+      "bundleIdentifier": "com.anvilly.app",
       "icon": "./assets/images/icon.png"
     },
     "android": {
+      "package": "com.anvilly.app",
       "adaptiveIcon": {
         "backgroundColor": "#111114",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -33,7 +35,8 @@
           "imageWidth": 110
         }
       ],
-      "expo-image"
+      "expo-image",
+      "expo-dev-client"
     ],
     "experiments": {
       "typedRoutes": true,
