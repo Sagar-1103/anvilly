@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useAuthStore } from '../stores/auth-store';
+import { formatOAuthError, useAuthStore } from '../stores/auth-store';
 import { Colors } from '../constants/theme';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -24,8 +24,8 @@ export default function AuthCallbackScreen() {
       }
 
       if (typeof error === 'string' && error) {
-        if (error !== 'cancelled') {
-          setAuthError('Authentication failed. Please try again.');
+        if (error !== 'cancelled' && error !== 'access_denied') {
+          setAuthError(formatOAuthError(error));
         }
         router.replace('/(auth)' as any);
         return;

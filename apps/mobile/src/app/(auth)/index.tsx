@@ -269,9 +269,9 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   logoBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: Radius.lg,
+    width: 64,
+    height: 64,
+    borderRadius: Radius.xl,
     backgroundColor: '#000000',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.14)',
@@ -285,8 +285,8 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   logoMark: {
-    width: 25,
-    height: 27,
+    width: 36,
+    height: 38,
     resizeMode: 'contain',
   },
   title: {

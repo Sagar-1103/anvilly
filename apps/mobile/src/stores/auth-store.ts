@@ -16,10 +16,15 @@ export interface User {
 
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   access_denied: 'Sign in was cancelled.',
-  oauth_session_missing: 'Could not verify your session. Please try again.',
+  oauth_not_configured: 'This sign-in provider is not configured yet.',
+  oauth_state_expired: 'Sign-in session expired. Please try again.',
+  oauth_code_missing: 'Missing sign-in code. Please try again.',
   oauth_callback_failed: 'Authentication failed. Please try again.',
-  OAuthAccountNotLinked: 'This email is already linked to another sign-in method.',
 };
+
+export function formatOAuthError(errorCode: string): string {
+  return OAUTH_ERROR_MESSAGES[errorCode] || 'Authentication failed. Please try again.';
+}
 
 let inFlightCodeExchange: Promise<boolean> | null = null;
 let lastAttemptedCode: string | null = null;
@@ -165,8 +170,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           user: User;
           message?: string;
         }>({
-          endpoint: '/api/auth/mobile-exchange',
-          baseUrl: config.webUrl,
+          endpoint: '/api/auth/oauth/exchange',
+          baseUrl: config.backendUrl,
           method: 'POST',
           body: JSON.stringify({ code: cleanCode }),
         });
@@ -213,9 +218,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ oauthProvider: provider, error: null });
     try {
       const redirectUri = Linking.createURL('auth-callback');
-      const authUrl = `${config.webUrl.replace(/\/$/, '')}/auth/mobile?provider=${encodeURIComponent(
+      const authUrl = `${config.backendUrl.replace(/\/$/, '')}/api/auth/oauth/start/${encodeURIComponent(
         provider
-      )}&redirect_uri=${encodeURIComponent(redirectUri)}`;
+      )}?redirect_uri=${encodeURIComponent(redirectUri)}`;
 
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri, {
         preferEphemeralSession: true,
@@ -245,15 +250,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           : undefined;
 
       if (oauthError) {
-        if (oauthError === 'cancelled') {
+        if (oauthError === 'cancelled' || oauthError === 'access_denied') {
           set({ oauthProvider: null });
           return false;
         }
         set({
           oauthProvider: null,
-          error:
-            OAUTH_ERROR_MESSAGES[oauthError] ||
-            'Authentication failed. Please try again.',
+          error: formatOAuthError(oauthError),
         });
         return false;
       }
