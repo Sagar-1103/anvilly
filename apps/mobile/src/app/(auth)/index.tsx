@@ -22,7 +22,7 @@ import * as Haptics from 'expo-haptics';
 import { useAuthStore } from '../../stores/auth-store';
 import { Button } from '../../components/ui/button';
 import { TextInput } from '../../components/ui/text-input';
-import { SocialAuthButtons } from '../../components/auth/SocialAuthButtons';
+import { SocialAuthButtons, type OAuthProvider } from '../../components/auth/SocialAuthButtons';
 import {
   Colors,
   HeaderHorizonGradient,
@@ -43,12 +43,14 @@ export default function AuthScreen() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { login, register, error, clearError } = useAuthStore();
+  const { login, register, oauthLogin, oauthProvider, error, clearError } = useAuthStore();
 
   const isLogin = mode === 'login';
+  const isOAuthBusy = Boolean(oauthProvider);
   const displayError = validationError || error;
 
   const switchMode = () => {
+    if (isSubmitting || isOAuthBusy) return;
     if (Platform.OS !== 'web') {
       try {
         Haptics.selectionAsync();
@@ -61,6 +63,7 @@ export default function AuthScreen() {
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting || isOAuthBusy) return;
     setValidationError(null);
     if (!email.trim() || !password) {
       setValidationError('Enter your email and password.');
@@ -87,9 +90,16 @@ export default function AuthScreen() {
     setIsSubmitting(false);
   };
 
-  const canSubmit = isLogin
+  const handleSocialAuth = async (provider: OAuthProvider) => {
+    if (isSubmitting || isOAuthBusy) return;
+    setValidationError(null);
+    clearError();
+    await oauthLogin(provider);
+  };
+
+  const canSubmit = !isOAuthBusy && (isLogin
     ? Boolean(email.trim() && password)
-    : Boolean(email.trim() && password && confirmPassword);
+    : Boolean(email.trim() && password && confirmPassword));
 
   return (
     <View style={styles.root}>
@@ -218,7 +228,11 @@ export default function AuthScreen() {
                 style={{ marginTop: Spacing.xs }}
               />
 
-              <SocialAuthButtons />
+              <SocialAuthButtons
+                onSelectProvider={handleSocialAuth}
+                loadingProvider={oauthProvider}
+                disabled={isSubmitting}
+              />
             </Animated.View>
 
             {/* Dynamic Mode Switch Link */}

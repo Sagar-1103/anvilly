@@ -26,6 +26,9 @@ export default function RootLayout() {
 
     const inOnboardingGroup = segments[0] === '(onboarding)';
     const inAuthGroup = segments[0] === '(auth)';
+    const inAuthCallback = (segments[0] as string) === 'auth-callback';
+
+    if (inAuthCallback) return;
 
     if (!hasCompletedOnboarding && !inOnboardingGroup) {
       router.replace('/(onboarding)' as any);
@@ -68,6 +71,7 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="project/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="project/[id]/builds" options={{ headerShown: false }} />

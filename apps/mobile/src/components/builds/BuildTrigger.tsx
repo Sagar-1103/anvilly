@@ -180,7 +180,7 @@ export function BuildTrigger({
           : 'Optimized Android App Bundle (.aab) ready for Google Play Console submission.'}
       </Text>
 
-      {/* Connected Expo Account Row (only shown when connected) */}
+      {/* Connected account */}
       {expoToken && (
         <Pressable
           accessibilityRole="button"

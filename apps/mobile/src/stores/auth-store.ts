@@ -1,7 +1,12 @@
 import { create } from 'zustand';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
 import { secureStore } from '../lib/secure-store';
 import { request, config } from '../lib/api';
 import { useBuildStore } from './build-store';
+import type { OAuthProvider } from '../components/auth/SocialAuthButtons';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export interface User {
   id: string;
@@ -9,18 +14,32 @@ export interface User {
   image?: string | null;
 }
 
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  access_denied: 'Sign in was cancelled.',
+  oauth_session_missing: 'Could not verify your session. Please try again.',
+  oauth_callback_failed: 'Authentication failed. Please try again.',
+  OAuthAccountNotLinked: 'This email is already linked to another sign-in method.',
+};
+
+let inFlightCodeExchange: Promise<boolean> | null = null;
+let lastAttemptedCode: string | null = null;
+
 interface AuthState {
   user: User | null;
   token: string | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   hasCompletedOnboarding: boolean;
+  oauthProvider: OAuthProvider | null;
   error: string | null;
 
   hydrate: () => Promise<void>;
   completeOnboarding: () => Promise<void>;
   login: (email: string, password: string) => Promise<boolean>;
   register: (email: string, password: string) => Promise<boolean>;
+  oauthLogin: (provider: OAuthProvider) => Promise<boolean>;
+  exchangeOAuthCode: (code: string) => Promise<boolean>;
+  setAuthError: (message: string | null) => void;
   logout: () => Promise<void>;
   clearError: () => void;
 }
@@ -31,6 +50,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   isLoading: true,
   isAuthenticated: false,
   hasCompletedOnboarding: false,
+  oauthProvider: null,
   error: null,
 
   hydrate: async () => {
@@ -58,7 +78,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isLoading: false,
         });
       }
-    } catch (e: any) {
+    } catch {
       set({
         token: null,
         user: null,
@@ -96,6 +116,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           token: data.token,
           user: data.user,
           isAuthenticated: true,
+          hasCompletedOnboarding: true,
           error: null,
         });
         return true;
@@ -112,16 +133,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   register: async (email: string, password: string) => {
     set({ error: null });
     try {
-      const { data } = await request<{
-        message?: string;
-      }>({
+      await request<{ message?: string }>({
         endpoint: '/api/auth/register',
         baseUrl: config.webUrl,
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
 
-      // Auto login upon successful registration
       return await get().login(email, password);
     } catch (err: any) {
       set({ error: err.message || 'Registration failed' });
@@ -129,8 +147,141 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  exchangeOAuthCode: async (code: string) => {
+    const cleanCode = code.trim();
+    if (!cleanCode) return false;
+
+    if (get().isAuthenticated) return true;
+    if (inFlightCodeExchange && lastAttemptedCode === cleanCode) {
+      return inFlightCodeExchange;
+    }
+
+    lastAttemptedCode = cleanCode;
+    const promise = (async () => {
+      try {
+        const { data } = await request<{
+          success: boolean;
+          token: string;
+          user: User;
+          message?: string;
+        }>({
+          endpoint: '/api/auth/mobile-exchange',
+          baseUrl: config.webUrl,
+          method: 'POST',
+          body: JSON.stringify({ code: cleanCode }),
+        });
+
+        if (data.success && data.token && data.user) {
+          await secureStore.setToken(data.token);
+          await secureStore.setUser(data.user);
+          await secureStore.setCompletedOnboarding(true);
+
+          set({
+            token: data.token,
+            user: data.user,
+            isAuthenticated: true,
+            hasCompletedOnboarding: true,
+            oauthProvider: null,
+            error: null,
+          });
+          return true;
+        }
+
+        set({
+          oauthProvider: null,
+          error: data.message || 'OAuth sign in failed. Please try again.',
+        });
+        return false;
+      } catch (err: any) {
+        set({
+          oauthProvider: null,
+          error: err?.message || 'Unable to complete OAuth sign in.',
+        });
+        return false;
+      } finally {
+        inFlightCodeExchange = null;
+      }
+    })();
+
+    inFlightCodeExchange = promise;
+    return promise;
+  },
+
+  oauthLogin: async (provider: OAuthProvider) => {
+    if (get().oauthProvider) return false;
+
+    set({ oauthProvider: provider, error: null });
+    try {
+      const redirectUri = Linking.createURL('auth-callback');
+      const authUrl = `${config.webUrl.replace(/\/$/, '')}/auth/mobile?provider=${encodeURIComponent(
+        provider
+      )}&redirect_uri=${encodeURIComponent(redirectUri)}`;
+
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri, {
+        preferEphemeralSession: true,
+      });
+
+      if (result.type === 'cancel' || result.type === 'dismiss') {
+        set({ oauthProvider: null });
+        return false;
+      }
+
+      if (result.type !== 'success' || !result.url) {
+        set({
+          oauthProvider: null,
+          error: 'Could not complete sign in. Please try again.',
+        });
+        return false;
+      }
+
+      const parsed = Linking.parse(result.url);
+      const code =
+        typeof parsed.queryParams?.code === 'string'
+          ? parsed.queryParams.code
+          : undefined;
+      const oauthError =
+        typeof parsed.queryParams?.error === 'string'
+          ? parsed.queryParams.error
+          : undefined;
+
+      if (oauthError) {
+        if (oauthError === 'cancelled') {
+          set({ oauthProvider: null });
+          return false;
+        }
+        set({
+          oauthProvider: null,
+          error:
+            OAUTH_ERROR_MESSAGES[oauthError] ||
+            'Authentication failed. Please try again.',
+        });
+        return false;
+      }
+
+      if (!code) {
+        set({
+          oauthProvider: null,
+          error: 'Missing authorization code from sign-in response.',
+        });
+        return false;
+      }
+
+      return await get().exchangeOAuthCode(code);
+    } catch (err: any) {
+      set({
+        oauthProvider: null,
+        error: err?.message || 'Unable to launch browser sign in.',
+      });
+      return false;
+    }
+  },
+
+  setAuthError: (error) => set({ error }),
+
   logout: async () => {
     await secureStore.clearAll();
+    lastAttemptedCode = null;
+    inFlightCodeExchange = null;
     useBuildStore.setState({
       builds: [],
       expoToken: null,
@@ -148,6 +299,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       user: null,
       isAuthenticated: false,
       hasCompletedOnboarding: false,
+      oauthProvider: null,
       error: null,
     });
   },

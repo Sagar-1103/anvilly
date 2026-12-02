@@ -259,7 +259,7 @@ export function ExpoTokenSetupModal({
                       },
                     ]}
                   >
-                    {/* Account Identity Header */}
+                    {/* Account header */}
                     <View style={styles.savedHeader}>
                       <View style={styles.avatarCircleWrap}>
                         <View
@@ -335,7 +335,7 @@ export function ExpoTokenSetupModal({
                       ]}
                     />
 
-                    {/* Key-Value Token Details */}
+                    {/* Token details */}
                     <View style={styles.detailRows}>
                       <View style={styles.detailRow}>
                         <Text
