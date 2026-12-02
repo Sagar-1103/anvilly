@@ -24,7 +24,10 @@ export interface ProjectBuild {
 }
 
 export interface UserExpoTokenInfo {
-  username?: string;
-  keyPreview: string;
+  id?: string;
+  username?: string | null;
+  tokenPreview: string;
+  isActive?: boolean;
   createdAt?: string;
+  lastUsedAt?: string | null;
 }

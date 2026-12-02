@@ -14,7 +14,6 @@ import {
   Package,
   Key,
   Clock,
-  Sparkles,
 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
@@ -22,6 +21,7 @@ import type { BuildType } from '../../types/build';
 
 export interface BuildTriggerProps {
   hasToken: boolean;
+  isLoadingToken?: boolean;
   hasActiveBuild: boolean;
   isTriggering: boolean;
   onTriggerBuild: (type: BuildType) => void;
@@ -30,6 +30,7 @@ export interface BuildTriggerProps {
 
 export function BuildTrigger({
   hasToken,
+  isLoadingToken = false,
   hasActiveBuild,
   isTriggering,
   onTriggerBuild,
@@ -58,6 +59,7 @@ export function BuildTrigger({
   };
 
   const isApk = selectedType === 'APK';
+  const canStart = hasToken && !hasActiveBuild && !isTriggering;
 
   return (
     <View
@@ -69,46 +71,34 @@ export function BuildTrigger({
         },
       ]}
     >
-      {/* Title & Badge Row */}
+      {/* Card Header */}
       <View style={styles.headerRow}>
-        <View style={styles.titleWrap}>
-          <View
-            style={[
-              styles.iconBox,
-              {
-                backgroundColor: colors.surfaceElevated,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <Rocket size={18} color={colors.text} strokeWidth={1.8} />
-          </View>
-          <View>
-            <Text style={[styles.title, { color: colors.text }]}>
-              Deploy to Android
-            </Text>
-            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Cloud EAS compilation with zero local setup
-            </Text>
-          </View>
-        </View>
-
         <View
           style={[
-            styles.platformBadge,
+            styles.iconBox,
             {
-              backgroundColor: colors.surfaceElevated,
-              borderColor: colors.border,
+              backgroundColor: isDark
+                ? 'rgba(99, 102, 241, 0.14)'
+                : 'rgba(79, 70, 229, 0.08)',
+              borderColor: isDark
+                ? 'rgba(129, 140, 248, 0.3)'
+                : 'rgba(79, 70, 229, 0.22)',
             },
           ]}
         >
-          <Text style={[styles.platformBadgeText, { color: colors.textSecondary }]}>
-            Android
+          <Rocket size={17} color="#818CF8" strokeWidth={1.9} />
+        </View>
+        <View style={styles.titleWrap}>
+          <Text style={[styles.title, { color: colors.text }]}>
+            Android Cloud Build
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Compile standalone binaries with EAS Cloud
           </Text>
         </View>
       </View>
 
-      {/* Build Type Segmented Switcher */}
+      {/* Format Segmented Switcher */}
       <View
         style={[
           styles.segmentTrack,
@@ -132,7 +122,7 @@ export function BuildTrigger({
           <Smartphone
             size={14}
             color={isApk ? colors.text : colors.textSecondary}
-            strokeWidth={isApk ? 2.2 : 1.8}
+            strokeWidth={isApk ? 2.1 : 1.8}
           />
           <Text
             style={[
@@ -143,7 +133,7 @@ export function BuildTrigger({
               },
             ]}
           >
-            APK (Preview)
+            APK · Install
           </Text>
         </Pressable>
 
@@ -164,7 +154,7 @@ export function BuildTrigger({
           <Package
             size={14}
             color={!isApk ? colors.text : colors.textSecondary}
-            strokeWidth={!isApk ? 2.2 : 1.8}
+            strokeWidth={!isApk ? 2.1 : 1.8}
           />
           <Text
             style={[
@@ -175,66 +165,48 @@ export function BuildTrigger({
               },
             ]}
           >
-            AAB (Google Play)
+            AAB · Play Store
           </Text>
         </Pressable>
       </View>
 
-      {/* Explanatory Info Card */}
-      <View
-        style={[
-          styles.infoCard,
-          {
-            backgroundColor: colors.background,
-            borderColor: colors.border,
-          },
-        ]}
-      >
-        <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-          {isApk
-            ? 'Produces a standalone .apk package ready for immediate sideloading and testing on physical Android devices.'
-            : 'Produces an optimized Android App Bundle (.aab) ready to submit directly to Google Play Store.'}
-        </Text>
-      </View>
+      <Text style={[styles.formatDesc, { color: colors.textSecondary }]}>
+        {isApk
+          ? 'Standalone .apk package ready to install and test directly on Android devices.'
+          : 'Optimized Android App Bundle (.aab) ready for Google Play Console submission.'}
+      </Text>
 
-      {/* Missing Token Banner */}
-      {!hasToken && (
-        <View
-          style={[
-            styles.warningCard,
+      {/* Missing Token Prompt */}
+      {!hasToken && !isLoadingToken && (
+        <Pressable
+          onPress={() => {
+            triggerHaptic();
+            onOpenTokenSetup();
+          }}
+          style={({ pressed }) => [
+            styles.tokenPrompt,
             {
-              backgroundColor: isDark
-                ? 'rgba(234, 179, 8, 0.1)'
-                : 'rgba(234, 179, 8, 0.08)',
-              borderColor: isDark
-                ? 'rgba(234, 179, 8, 0.28)'
-                : 'rgba(234, 179, 8, 0.2)',
+              backgroundColor: colors.background,
+              borderColor: colors.border,
             },
+            pressed && { backgroundColor: colors.surfaceElevated },
           ]}
         >
-          <View style={styles.warningLeft}>
-            <Key size={16} color="#EAB308" />
-            <Text style={[styles.warningText, { color: '#EAB308' }]}>
-              Expo Access Token required to run cloud builds.
+          <View style={styles.tokenPromptLeft}>
+            <Key size={14} color="#EAB308" strokeWidth={2} />
+            <Text style={[styles.tokenPromptText, { color: colors.text }]}>
+              Expo Access Token required to build
             </Text>
           </View>
-          <Pressable
-            onPress={() => {
-              triggerHaptic();
-              onOpenTokenSetup();
-            }}
-            style={[styles.setupTokenBtn, { backgroundColor: '#EAB308' }]}
-          >
-            <Text style={styles.setupTokenBtnText}>Set Up</Text>
-          </Pressable>
-        </View>
+          <Text style={styles.tokenPromptAction}>Connect</Text>
+        </Pressable>
       )}
 
-      {/* Active Build Banner */}
+      {/* Active Build Notice */}
       {hasActiveBuild && (
         <View
           style={[
-            styles.activeBuildBanner,
+            styles.activeBanner,
             {
               backgroundColor: isDark
                 ? 'rgba(59, 130, 246, 0.08)'
@@ -245,9 +217,9 @@ export function BuildTrigger({
             },
           ]}
         >
-          <Clock size={15} color="#3B82F6" />
-          <Text style={[styles.activeBuildText, { color: '#3B82F6' }]}>
-            A cloud build is currently compiling. Only one build can run at a time per project.
+          <Clock size={14} color="#3B82F6" />
+          <Text style={styles.activeText}>
+            A cloud build is already running for this project.
           </Text>
         </View>
       )}
@@ -255,27 +227,32 @@ export function BuildTrigger({
       {/* Primary CTA */}
       <Pressable
         onPress={handleStartBuild}
-        disabled={!hasToken || hasActiveBuild || isTriggering}
-        style={[
+        disabled={!canStart}
+        style={({ pressed }) => [
           styles.ctaBtn,
-          {
-            backgroundColor:
-              hasToken && !hasActiveBuild && !isTriggering
-                ? colors.primary
-                : colors.surfaceElevated,
-            opacity: hasToken && !hasActiveBuild && !isTriggering ? 1 : 0.6,
-          },
+          canStart
+            ? { backgroundColor: colors.primary }
+            : {
+                backgroundColor: colors.surfaceElevated,
+                borderWidth: 1,
+                borderColor: colors.border,
+              },
+          pressed && canStart && { opacity: 0.85 },
         ]}
       >
         {isTriggering ? (
           <ActivityIndicator size="small" color={colors.primaryText} />
         ) : (
-          <>
-            <Sparkles size={16} color={colors.primaryText} strokeWidth={2.2} />
-            <Text style={[styles.ctaBtnText, { color: colors.primaryText }]}>
-              {isApk ? 'Start APK Build' : 'Start AAB Build'}
-            </Text>
-          </>
+          <Text
+            style={[
+              styles.ctaBtnText,
+              {
+                color: canStart ? colors.primaryText : colors.textMuted,
+              },
+            ]}
+          >
+            {isApk ? 'Start APK Build' : 'Start AAB Build'}
+          </Text>
         )}
       </Pressable>
     </View>
@@ -292,40 +269,28 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  titleWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 11,
-    flex: 1,
   },
   iconBox: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  titleWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
   title: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
     letterSpacing: -0.3,
   },
   subtitle: {
     fontSize: 12,
     marginTop: 1,
-  },
-  platformBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  platformBadgeText: {
-    fontSize: 11.5,
-    fontWeight: '600',
   },
   segmentTrack: {
     flexDirection: 'row',
@@ -339,75 +304,67 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 9,
     borderRadius: 9,
-    gap: 7,
+    gap: 6,
   },
   segmentBtnText: {
     fontSize: 13,
   },
-  infoCard: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 10,
-  },
-  infoText: {
+  formatDesc: {
     fontSize: 12.5,
-    lineHeight: 17,
+    lineHeight: 18,
+    paddingHorizontal: 2,
   },
-  warningCard: {
+  tokenPrompt: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    gap: 8,
-  },
-  warningLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    flex: 1,
-  },
-  warningText: {
-    fontSize: 12,
-    fontWeight: '500',
-    flex: 1,
-  },
-  setupTokenBtn: {
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: 8,
   },
-  setupTokenBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#000000',
-  },
-  activeBuildBanner: {
+  tokenPromptLeft: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
+    flex: 1,
   },
-  activeBuildText: {
-    fontSize: 12,
+  tokenPromptText: {
+    fontSize: 12.5,
     fontWeight: '500',
     flex: 1,
-    lineHeight: 16,
+  },
+  tokenPromptAction: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#EAB308',
+  },
+  activeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  activeText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#3B82F6',
+    flex: 1,
   },
   ctaBtn: {
-    height: 48,
-    borderRadius: 12,
+    height: 46,
+    borderRadius: Radius.md + 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
   },
   ctaBtnText: {
     fontSize: 14.5,
-    fontWeight: '700',
-    letterSpacing: -0.2,
+    fontWeight: '600',
+    letterSpacing: -0.1,
   },
 });

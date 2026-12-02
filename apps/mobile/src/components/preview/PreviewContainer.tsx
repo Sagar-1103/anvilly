@@ -115,7 +115,7 @@ export function PreviewContainer({
       <ExpoPreview
         tunnelUrl={tunnelUrl}
         expoUrl={expoUrl}
-        projectId={projectId}
+        isRefreshing={isLoading}
         onReload={refreshPreview}
         onOpenBuilds={() => router.push(`/project/${projectId}/builds` as any)}
       />

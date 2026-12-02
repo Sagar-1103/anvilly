@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { Key, LogOut, ChevronRight, Rocket } from 'lucide-react-native';
 import { useAuthStore } from '../../stores/auth-store';
@@ -42,10 +43,12 @@ export default function SettingsScreen() {
   const [modalView, setModalView] = useState<'picker' | 'vault' | 'add'>('vault');
   const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
 
-  useEffect(() => {
-    fetchCredentials();
-    fetchExpoToken();
-  }, [fetchCredentials, fetchExpoToken]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchCredentials();
+      fetchExpoToken();
+    }, [fetchCredentials, fetchExpoToken])
+  );
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {

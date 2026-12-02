@@ -4,8 +4,11 @@ import {
   Text,
   StyleSheet,
   Pressable,
+  Platform,
 } from 'react-native';
-import { ChevronDown, ChevronRight, Brain } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
+import { ChevronDown, ChevronRight, Brain, Copy, Check } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
 import { MarkdownRenderer } from './MarkdownRenderer';
@@ -18,6 +21,19 @@ interface MessageBubbleProps {
 export function MessageBubble({ message }: MessageBubbleProps) {
   const { colors, isDark } = useTheme();
   const [showReasoning, setShowReasoning] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    if (!message.content) return;
+    if (Platform.OS !== 'web') {
+      try {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      } catch {}
+    }
+    await Clipboard.setStringAsync(message.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
 
   const isUser = message.role === 'USER';
 
@@ -103,6 +119,32 @@ export function MessageBubble({ message }: MessageBubbleProps) {
             ]}
           >
             <MarkdownRenderer content={message.content} />
+            <View style={styles.aiFooterRow}>
+              <Pressable
+                onPress={handleCopy}
+                hitSlop={8}
+                style={({ pressed }) => [
+                  styles.copyPill,
+                  pressed && { opacity: 0.6 },
+                ]}
+              >
+                {copied ? (
+                  <>
+                    <Check size={11.5} color="#10B981" strokeWidth={2.4} />
+                    <Text style={[styles.copyLabel, { color: '#10B981' }]}>
+                      Copied
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={11.5} color={colors.textMuted} strokeWidth={1.8} />
+                    <Text style={[styles.copyLabel, { color: colors.textMuted }]}>
+                      Copy
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            </View>
           </View>
         ) : null}
       </View>
@@ -141,6 +183,22 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: Radius.lg,
     borderWidth: 1,
+  },
+  aiFooterRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+  },
+  copyPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  copyLabel: {
+    fontSize: 11,
+    fontWeight: '500',
   },
   reasoningBox: {
     borderRadius: Radius.md,

@@ -7,11 +7,12 @@ import {
   Pressable,
   RefreshControl,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ArrowLeft, Key, AlertCircle, X } from 'lucide-react-native';
+import { ArrowLeft, Key, AlertCircle, X, RotateCw } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../../hooks/use-theme';
 import { Radius, Spacing } from '../../../constants/theme';
@@ -30,7 +31,8 @@ export default function ProjectBuildsScreen() {
     s.projects.find((p) => p.id === projectId)
   );
   const projectDetails = useChatStore((s) => s.projectDetails);
-  const projectName = projectDetails?.title || project?.title || 'Expo Mobile Project';
+  const projectName =
+    projectDetails?.title || project?.title || 'Expo Mobile Project';
 
   const { colors, isDark } = useTheme();
   const {
@@ -40,6 +42,7 @@ export default function ProjectBuildsScreen() {
     cancelingBuildId,
     buildError,
     expoToken,
+    isLoadingToken,
     triggerBuild,
     cancelBuild,
     refresh,
@@ -107,7 +110,7 @@ export default function ProjectBuildsScreen() {
             style={[styles.screenTitle, { color: colors.text }]}
             numberOfLines={1}
           >
-            Cloud Builds & EAS
+            Cloud Builds
           </Text>
           <Text
             style={[styles.projectName, { color: colors.textSecondary }]}
@@ -117,7 +120,6 @@ export default function ProjectBuildsScreen() {
           </Text>
         </View>
 
-        {/* Token Status Badge Pill */}
         <Pressable
           onPress={() => {
             triggerHaptic();
@@ -130,32 +132,34 @@ export default function ProjectBuildsScreen() {
                 ? isDark
                   ? 'rgba(16, 185, 129, 0.12)'
                   : 'rgba(16, 185, 129, 0.08)'
-                : isDark
-                ? 'rgba(234, 179, 8, 0.12)'
-                : 'rgba(234, 179, 8, 0.08)',
+                : colors.surfaceElevated,
               borderColor: expoToken
                 ? isDark
                   ? 'rgba(16, 185, 129, 0.3)'
                   : 'rgba(16, 185, 129, 0.25)'
-                : isDark
-                ? 'rgba(234, 179, 8, 0.3)'
-                : 'rgba(234, 179, 8, 0.25)',
+                : colors.border,
             },
             pressed && { opacity: 0.7 },
           ]}
         >
-          <Key
-            size={12}
-            color={expoToken ? colors.success : '#EAB308'}
-            strokeWidth={2}
-          />
+          {isLoadingToken && !expoToken ? (
+            <ActivityIndicator size="small" color={colors.textSecondary} />
+          ) : (
+            <Key
+              size={12}
+              color={expoToken ? colors.success : colors.textSecondary}
+              strokeWidth={2}
+            />
+          )}
           <Text
             style={[
               styles.tokenChipText,
-              { color: expoToken ? colors.success : '#EAB308' },
+              {
+                color: expoToken ? colors.success : colors.textSecondary,
+              },
             ]}
           >
-            {expoToken ? 'Token Active' : 'Set Token'}
+            {expoToken ? 'Token Active' : 'Expo Token'}
           </Text>
         </Pressable>
       </View>
@@ -171,7 +175,6 @@ export default function ProjectBuildsScreen() {
           />
         }
       >
-        {/* Error Banner */}
         {buildError && (
           <View
             style={[
@@ -183,27 +186,31 @@ export default function ProjectBuildsScreen() {
             ]}
           >
             <View style={styles.errorBannerLeft}>
-              <AlertCircle size={16} color={colors.danger} />
+              <AlertCircle size={15} color={colors.danger} />
               <Text style={[styles.errorBannerText, { color: colors.danger }]}>
                 {buildError}
               </Text>
             </View>
-            <Pressable onPress={clearBuildError} hitSlop={8}>
-              <X size={15} color={colors.danger} />
-            </Pressable>
+            <View style={styles.errorActions}>
+              <Pressable onPress={handleRefresh} hitSlop={8}>
+                <RotateCw size={14} color={colors.danger} />
+              </Pressable>
+              <Pressable onPress={clearBuildError} hitSlop={8}>
+                <X size={15} color={colors.danger} />
+              </Pressable>
+            </View>
           </View>
         )}
 
-        {/* Build Trigger Section */}
         <BuildTrigger
           hasToken={!!expoToken}
+          isLoadingToken={isLoadingToken}
           hasActiveBuild={hasActiveBuild}
           isTriggering={isTriggeringBuild}
           onTriggerBuild={(type) => triggerBuild(type)}
           onOpenTokenSetup={() => setShowTokenModal(true)}
         />
 
-        {/* Build History List Section */}
         <BuildList
           builds={builds}
           isLoading={isLoadingBuilds}
@@ -212,7 +219,6 @@ export default function ProjectBuildsScreen() {
         />
       </ScrollView>
 
-      {/* Expo Token Setup Modal */}
       <ExpoTokenSetupModal
         visible={showTokenModal}
         onClose={() => setShowTokenModal(false)}
@@ -228,37 +234,38 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: 12,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm + 2,
     borderBottomWidth: 1,
-    gap: 12,
+    gap: 10,
   },
   backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: Radius.full,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerInfo: {
     flex: 1,
+    minWidth: 0,
   },
   screenTitle: {
-    fontSize: 16,
+    fontSize: 15.5,
     fontWeight: '700',
     letterSpacing: -0.3,
   },
   projectName: {
-    fontSize: 12,
+    fontSize: 11.5,
     marginTop: 1,
   },
   tokenChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 9,
-    paddingVertical: 4.5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     borderRadius: Radius.full,
     borderWidth: 1,
   },
@@ -267,19 +274,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   scrollContent: {
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
-    paddingBottom: 60,
+    paddingBottom: 48,
     gap: Spacing.lg,
   },
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderRadius: Radius.md,
     borderWidth: 1,
-    gap: 8,
+    gap: 10,
   },
   errorBannerLeft: {
     flexDirection: 'row',
@@ -291,5 +299,10 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '500',
     flex: 1,
+  },
+  errorActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
 });

@@ -1,6 +1,11 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { request, config } from '../lib/api';
 import type { FileNode } from '../types/files';
+
+export interface ActiveCodeFile {
+  path: string;
+  content: string;
+}
 
 export function buildFileTree(paths: string[]): FileNode[] {
   const root: FileNode = {
@@ -20,7 +25,7 @@ export function buildFileTree(paths: string[]): FileNode[] {
       const isFile = i === parts.length - 1;
       const subPath = parts.slice(0, i + 1).join('/');
 
-      let existing = current.children?.find((c) => c.name === part);
+      const existing = current.children?.find((c) => c.name === part);
 
       if (existing) {
         current = existing;
@@ -38,7 +43,6 @@ export function buildFileTree(paths: string[]): FileNode[] {
     }
   }
 
-  // Sort: folders first, then alphabetically
   const sortNodes = (nodes: FileNode[]) => {
     nodes.sort((a, b) => {
       if (a.type !== b.type) {
@@ -60,25 +64,47 @@ export function buildFileTree(paths: string[]): FileNode[] {
   return root.children || [];
 }
 
+function collectFolderPaths(nodes: FileNode[], acc: Set<string>) {
+  for (const node of nodes) {
+    if (node.type === 'folder') {
+      acc.add(node.path);
+      if (node.children) collectFolderPaths(node.children, acc);
+    }
+  }
+}
+
 export function useFileExplorer(projectId: string) {
   const [flatFiles, setFlatFiles] = useState<string[]>([]);
   const [fileTree, setFileTree] = useState<FileNode[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
     new Set(['src', 'app', 'components'])
   );
-  const [activeFile, setActiveFile] = useState<{
-    path: string;
-    content: string;
-  } | null>(null);
+  const [activeFile, setActiveFile] = useState<ActiveCodeFile | null>(null);
+  const [openTabs, setOpenTabs] = useState<ActiveCodeFile[]>([]);
+  const [lastViewedPath, setLastViewedPath] = useState<string | null>(null);
   const [isLoadingTree, setIsLoadingTree] = useState(false);
   const [isLoadingContent, setIsLoadingContent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const contentCacheRef = useRef<Map<string, string>>(new Map());
+  const requestIdRef = useRef(0);
+  const openTabsRef = useRef<ActiveCodeFile[]>([]);
+  const activeFileRef = useRef<ActiveCodeFile | null>(null);
+
+  useEffect(() => {
+    openTabsRef.current = openTabs;
+  }, [openTabs]);
+
+  useEffect(() => {
+    activeFileRef.current = activeFile;
+  }, [activeFile]);
 
   const fetchFiles = useCallback(async () => {
     if (!projectId) return;
 
     setIsLoadingTree(true);
     setError(null);
+    contentCacheRef.current.clear();
 
     try {
       const { data } = await request<{ success: boolean; files: string[] }>({
@@ -98,10 +124,38 @@ export function useFileExplorer(projectId: string) {
     }
   }, [projectId]);
 
+  const upsertTab = useCallback((file: ActiveCodeFile) => {
+    setOpenTabs((prev) => {
+      const idx = prev.findIndex((t) => t.path === file.path);
+      if (idx !== -1) {
+        const next = [...prev];
+        next[idx] = file;
+        return next;
+      }
+      return [...prev, file];
+    });
+  }, []);
+
   const selectFile = useCallback(
     async (filePath: string) => {
-      setIsLoadingContent(true);
+      if (!projectId) return;
+
+      const reqId = ++requestIdRef.current;
+      setLastViewedPath(filePath);
       setError(null);
+
+      const cached = contentCacheRef.current.get(filePath);
+      if (cached !== undefined) {
+        const file = { path: filePath, content: cached };
+        setActiveFile(file);
+        upsertTab(file);
+        setIsLoadingContent(false);
+        return;
+      }
+
+      // Immediately open CodeViewer in loading state so user gets instant feedback
+      setActiveFile({ path: filePath, content: '' });
+      setIsLoadingContent(true);
 
       try {
         const { data } = await request<{ success: boolean; content: string }>({
@@ -112,18 +166,44 @@ export function useFileExplorer(projectId: string) {
           method: 'GET',
         });
 
-        setActiveFile({
-          path: filePath,
-          content: data?.content ?? '',
-        });
+        const content = typeof data?.content === 'string' ? data.content : '';
+        contentCacheRef.current.set(filePath, content);
+
+        if (requestIdRef.current === reqId) {
+          const loaded = { path: filePath, content };
+          setActiveFile(loaded);
+          upsertTab(loaded);
+          setIsLoadingContent(false);
+        }
       } catch (err: any) {
-        setError(err.message || `Failed to read ${filePath}`);
-      } finally {
-        setIsLoadingContent(false);
+        if (requestIdRef.current === reqId) {
+          setError(err.message || `Failed to read ${filePath}`);
+          setActiveFile(null);
+          setIsLoadingContent(false);
+        }
       }
     },
-    [projectId]
+    [projectId, upsertTab]
   );
+
+  const closeTab = useCallback((filePath: string) => {
+    const prev = openTabsRef.current;
+    const idx = prev.findIndex((t) => t.path === filePath);
+    if (idx === -1) return;
+
+    const nextTabs = prev.filter((t) => t.path !== filePath);
+    setOpenTabs(nextTabs);
+
+    if (activeFileRef.current?.path === filePath) {
+      if (nextTabs.length > 0) {
+        const nextFile = nextTabs[Math.min(idx, nextTabs.length - 1)];
+        setActiveFile(nextFile);
+        setLastViewedPath(nextFile.path);
+      } else {
+        setActiveFile(null);
+      }
+    }
+  }, []);
 
   const toggleFolder = useCallback((folderPath: string) => {
     setExpandedFolders((prev) => {
@@ -137,7 +217,19 @@ export function useFileExplorer(projectId: string) {
     });
   }, []);
 
+  const expandAll = useCallback(() => {
+    const all = new Set<string>();
+    collectFolderPaths(fileTree, all);
+    setExpandedFolders(all);
+  }, [fileTree]);
+
+  const collapseAll = useCallback(() => {
+    setExpandedFolders(new Set());
+  }, []);
+
   const closeActiveFile = useCallback(() => {
+    requestIdRef.current++;
+    setIsLoadingContent(false);
     setActiveFile(null);
   }, []);
 
@@ -150,12 +242,17 @@ export function useFileExplorer(projectId: string) {
     flatFiles,
     expandedFolders,
     activeFile,
+    openTabs,
+    lastViewedPath,
     isLoadingTree,
     isLoadingContent,
     error,
     refreshFiles: fetchFiles,
     selectFile,
+    closeTab,
     toggleFolder,
+    expandAll,
+    collapseAll,
     closeActiveFile,
   };
 }

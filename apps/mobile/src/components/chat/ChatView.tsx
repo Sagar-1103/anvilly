@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,16 +12,23 @@ import {
 import { AlertCircle, X, Sparkles } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { useChatStore } from '../../stores/chat-store';
+import { useProjectStore } from '../../stores/project-store';
 import { Radius, Spacing } from '../../constants/theme';
 import { MessageBubble } from './MessageBubble';
-import { ToolCallCard } from './ToolCallCard';
 import { QnACard } from './QnACard';
+import { ActionGroupCard, type GroupedActionItem } from './ActionGroupCard';
 import { AgentThinking } from './AgentThinking';
 import { ChatInput } from './ChatInput';
+import { ModelVaultModal } from '../modals/ModelVaultModal';
+import type { ChatMessage } from '../../types/chat';
+
+type TimelineItem =
+  | { kind: 'message'; id: string; message: ChatMessage }
+  | { kind: 'action-group'; id: string; actions: GroupedActionItem[] };
 
 export function ChatView() {
   const { colors } = useTheme();
-  const listRef = useRef<FlatList>(null);
+  const listRef = useRef<FlatList<TimelineItem>>(null);
 
   const {
     messages,
@@ -37,6 +44,81 @@ export function ChatView() {
     clearError,
   } = useChatStore();
 
+  const {
+    credentials,
+    activeProvider,
+    activeModel,
+    fetchCredentials,
+  } = useProjectStore();
+
+  const [showModelModal, setShowModelModal] = useState(false);
+  const [modelModalView, setModelModalView] = useState<'picker' | 'vault' | 'add'>('picker');
+
+  useEffect(() => {
+    if (credentials.length === 0) {
+      fetchCredentials();
+    }
+  }, [credentials.length, fetchCredentials]);
+
+  const selectedCred =
+    credentials.find((c) => c.provider === activeProvider) ||
+    credentials[0] ||
+    null;
+
+  // Group consecutive non-QnA tool calls into collapsible ActionGroupCards
+  const timelineItems = useMemo<TimelineItem[]>(() => {
+    const items: TimelineItem[] = [];
+    let currentActions: GroupedActionItem[] = [];
+
+    const flushActions = () => {
+      if (currentActions.length > 0) {
+        items.push({
+          kind: 'action-group',
+          id: `grp-${currentActions[0].id}`,
+          actions: currentActions,
+        });
+        currentActions = [];
+      }
+    };
+
+    for (const msg of messages) {
+      const normalized = String(msg.name || '').toLowerCase().replace(/_/g, '');
+      const isQna = msg.type === 'TOOL_CALL' && normalized === 'qnatool';
+
+      if (msg.type === 'TOOL_CALL' && !isQna) {
+        currentActions.push({
+          id: msg.id,
+          name: msg.name || 'tool',
+          arguments: msg.arguments,
+          status: msg.status || 'complete',
+        });
+      } else {
+        flushActions();
+        items.push({
+          kind: 'message',
+          id: msg.id,
+          message: msg,
+        });
+      }
+    }
+
+    flushActions();
+    return items;
+  }, [messages]);
+
+  const liveActions = useMemo<GroupedActionItem[]>(
+    () =>
+      activeToolCalls
+        .filter((t) => String(t.name || '').toLowerCase().replace(/_/g, '') !== 'qnatool')
+        .map((t, idx) => ({
+          id: `live-${t.name}-${idx}`,
+          name: t.name,
+          arguments: t.arguments,
+          status: t.status,
+        })),
+    [activeToolCalls]
+  );
+
   const scrollToBottom = () => {
     setTimeout(() => {
       listRef.current?.scrollToEnd({ animated: true });
@@ -45,7 +127,21 @@ export function ChatView() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages.length, streamingText, activeToolCalls.length, pendingQuestion]);
+  }, [timelineItems.length, streamingText, liveActions.length, pendingQuestion]);
+
+  const handleSend = (prompt: string) => {
+    if (!selectedCred) {
+      setModelModalView('add');
+      setShowModelModal(true);
+      return;
+    }
+
+    sendPrompt(prompt, {
+      provider: selectedCred.provider,
+      credentialId: selectedCred.id,
+      model: activeModel || selectedCred.model || undefined,
+    });
+  };
 
   if (isLoadingHistory && messages.length === 0) {
     return (
@@ -93,43 +189,79 @@ export function ChatView() {
       {/* Messages Timeline */}
       <FlatList
         ref={listRef}
-        data={messages}
+        data={timelineItems}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => {
-          if (item.type === 'TOOL_CALL') {
-            return (
-              <ToolCallCard
-                name={item.name || 'tool'}
-                arguments={item.arguments}
-                status={item.status || 'complete'}
-              />
-            );
+          if (item.kind === 'action-group') {
+            return <ActionGroupCard actions={item.actions} />;
           }
-          return <MessageBubble message={item} />;
+
+          const msg = item.message;
+          const normalizedName = String(msg.name || '')
+            .toLowerCase()
+            .replace(/_/g, '');
+
+          if (msg.type === 'TOOL_CALL' && normalizedName === 'qnatool') {
+            const qData = msg.questionData || (
+              msg.arguments?.question
+                ? {
+                    questionId: msg.callId || msg.id,
+                    question: msg.arguments.question,
+                    options: Array.isArray(msg.arguments.options)
+                      ? msg.arguments.options
+                      : [],
+                    recommended: msg.arguments.recommended,
+                  }
+                : null
+            );
+
+            if (qData) {
+              const selectedAns =
+                msg.selectedAnswer ||
+                msg.questionData?.selectedAnswer ||
+                (typeof msg.result === 'string' && msg.result.trim()
+                  ? msg.result
+                  : undefined);
+              const isAnswered = Boolean(msg.answered ?? selectedAns);
+
+              return (
+                <QnACard
+                  question={{
+                    ...qData,
+                    answered: isAnswered,
+                    selectedAnswer: selectedAns,
+                  }}
+                  onAnswer={async (ans) => {
+                    await answerQuestion(qData.questionId, ans);
+                  }}
+                />
+              );
+            }
+          }
+
+          return <MessageBubble message={msg} />;
         }}
         ListFooterComponent={
           <View style={styles.footerWrap}>
-            {/* Active In-flight Tool Calls */}
-            {activeToolCalls.map((t, idx) => (
-              <ToolCallCard
-                key={`active-${t.name}-${idx}`}
-                name={t.name}
-                arguments={t.arguments}
-                status={t.status}
-              />
-            ))}
-
-            {/* In-flight Q&A card */}
-            {pendingQuestion && (
-              <QnACard
-                question={pendingQuestion}
-                onAnswer={async (ans) => {
-                  await answerQuestion(pendingQuestion.questionId, ans);
-                }}
-              />
+            {/* Active In-flight Tool Calls grouped */}
+            {liveActions.length > 0 && (
+              <ActionGroupCard actions={liveActions} isCurrentTurn={true} />
             )}
+
+            {/* Fallback in-flight Q&A card if not yet in timeline messages */}
+            {pendingQuestion &&
+              !messages.some(
+                (m) => m.id === `q-${pendingQuestion.questionId}`
+              ) && (
+                <QnACard
+                  question={pendingQuestion}
+                  onAnswer={async (ans) => {
+                    await answerQuestion(pendingQuestion.questionId, ans);
+                  }}
+                />
+              )}
 
             {/* In-flight live streaming text */}
             {streamingText ? (
@@ -144,7 +276,10 @@ export function ChatView() {
             ) : null}
 
             {/* Waiting indicator */}
-            {isBusy && !streamingText && activeToolCalls.length === 0 && !pendingQuestion ? (
+            {isBusy &&
+            !streamingText &&
+            liveActions.length === 0 &&
+            !pendingQuestion ? (
               <AgentThinking />
             ) : null}
           </View>
@@ -160,7 +295,7 @@ export function ChatView() {
                 },
               ]}
             >
-              <Sparkles size={24} color={colors.textSecondary} />
+              <Sparkles size={24} color="#A5B4FC" />
             </View>
             <Text style={[styles.emptyTitle, { color: colors.text }]}>
               Workspace Initialized
@@ -172,11 +307,24 @@ export function ChatView() {
         }
       />
 
-      {/* Bottom Input Bar */}
+      {/* Bottom Input Bar with Model Switcher */}
       <ChatInput
-        onSend={(prompt) => sendPrompt(prompt)}
+        onSend={handleSend}
         onStop={abortStreaming}
         isBusy={isBusy}
+        selectedCred={selectedCred}
+        activeModel={activeModel}
+        onOpenModelModal={() => {
+          setModelModalView(selectedCred ? 'picker' : 'add');
+          setShowModelModal(true);
+        }}
+      />
+
+      {/* Model & Key Vault Modal */}
+      <ModelVaultModal
+        visible={showModelModal}
+        onClose={() => setShowModelModal(false)}
+        initialView={modelModalView}
       />
     </KeyboardAvoidingView>
   );
@@ -249,7 +397,7 @@ const styles = StyleSheet.create({
   emptyDesc: {
     fontSize: 13,
     textAlign: 'center',
-    lineHeight: 18,
     maxWidth: 260,
+    lineHeight: 19,
   },
 });

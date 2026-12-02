@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   View,
+  Text,
   StyleSheet,
   ActivityIndicator,
   useWindowDimensions,
@@ -8,7 +9,6 @@ import {
 import { WebView } from 'react-native-webview';
 import { useTheme } from '../../hooks/use-theme';
 import { PreviewToolbar } from './PreviewToolbar';
-import type { DeviceViewport } from '../../types/files';
 
 const WebViewComponent = WebView as any;
 
@@ -17,28 +17,17 @@ interface WebPreviewProps {
 }
 
 export function WebPreview({ url }: WebPreviewProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const webViewRef = useRef<any>(null);
-  const [viewport, setViewport] = useState<DeviceViewport>('mobile');
   const [loading, setLoading] = useState(true);
 
-  // Viewport width sizing
-  let containerWidth: number | string = '100%';
-  if (viewport === 'mobile') {
-    containerWidth = Math.min(375, windowWidth - 24);
-  } else if (viewport === 'tablet') {
-    containerWidth = Math.min(768, windowWidth - 16);
-  }
-
-  const isConstrained = viewport !== 'desktop';
+  const containerWidth = Math.min(375, windowWidth - 24);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <PreviewToolbar
         url={url}
-        viewport={viewport}
-        onViewportChange={setViewport}
         onReload={() => webViewRef.current?.reload()}
       />
 
@@ -46,13 +35,18 @@ export function WebPreview({ url }: WebPreviewProps) {
         <View
           style={[
             styles.webviewContainer,
-            isConstrained && {
+            {
               width: containerWidth,
               borderWidth: 1,
               borderColor: colors.border,
-              borderRadius: 16,
+              borderRadius: 18,
               overflow: 'hidden',
               marginVertical: 12,
+              shadowColor: '#000000',
+              shadowOffset: { width: 0, height: 8 },
+              shadowOpacity: isDark ? 0.45 : 0.12,
+              shadowRadius: 18,
+              elevation: 6,
             },
           ]}
         >
@@ -64,6 +58,7 @@ export function WebPreview({ url }: WebPreviewProps) {
             style={styles.webview}
             javaScriptEnabled
             domStorageEnabled
+            scalesPageToFit={false}
             startInLoadingState={false}
           />
 
@@ -75,6 +70,11 @@ export function WebPreview({ url }: WebPreviewProps) {
               ]}
             >
               <ActivityIndicator size="small" color={colors.primary} />
+              <Text
+                style={[styles.loadingLabel, { color: colors.textSecondary }]}
+              >
+                Loading preview...
+              </Text>
             </View>
           )}
         </View>
@@ -94,7 +94,6 @@ const styles = StyleSheet.create({
   },
   webviewContainer: {
     flex: 1,
-    width: '100%',
     position: 'relative',
   },
   webview: {
@@ -104,5 +103,10 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
+  },
+  loadingLabel: {
+    fontSize: 12,
+    fontWeight: '500',
   },
 });

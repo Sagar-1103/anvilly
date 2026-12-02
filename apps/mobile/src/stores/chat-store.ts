@@ -40,6 +40,7 @@ interface ChatState {
     }
   ) => Promise<void>;
   answerQuestion: (questionId: string, answer: string) => Promise<void>;
+  updateLocalProjectDetails: (details: Partial<ProjectDetails>) => void;
   abortStreaming: () => void;
   clearError: () => void;
   reset: () => void;
@@ -101,17 +102,56 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
         // Transform backend client messages into ChatMessage format
         const loadedMessages: ChatMessage[] = (payload.messages || []).map(
-          (m, idx) => ({
-            id: m.callId || `hist-${idx}-${Date.now()}`,
-            role: m.role === 'USER' ? 'USER' : 'AI',
-            type: m.type === 'TOOL_CALL' ? 'TOOL_CALL' : 'TEXT',
-            content: m.content || '',
-            name: m.name,
-            arguments: m.arguments,
-            result: m.result,
-            status: 'complete',
-            reasoning_content: m.reasoning_content,
-          })
+          (m, idx) => {
+            let parsedArgs = m.arguments;
+            let parsedResult = m.result;
+
+            if (!parsedArgs && typeof m.content === 'string' && m.type === 'TOOL_CALL') {
+              try {
+                const parsedContent = JSON.parse(m.content);
+                parsedArgs = parsedContent?.arguments || parsedContent?.args;
+                parsedResult = parsedContent?.result ?? parsedResult;
+              } catch {}
+            }
+            if (typeof parsedArgs === 'string') {
+              try {
+                parsedArgs = JSON.parse(parsedArgs);
+              } catch {}
+            }
+
+            const normalizedName = String(m.name || '').toLowerCase();
+            const isQna = m.type === 'TOOL_CALL' && normalizedName === 'qna_tool';
+            const selectedAnswer =
+              isQna && typeof parsedResult === 'string' && parsedResult.trim()
+                ? parsedResult
+                : undefined;
+
+            return {
+              id: m.callId || `hist-${idx}-${Date.now()}`,
+              role: m.role === 'USER' ? 'USER' : 'AI',
+              type: m.type === 'TOOL_CALL' ? 'TOOL_CALL' : 'TEXT',
+              content: m.content || '',
+              name: m.name,
+              arguments: parsedArgs,
+              result: parsedResult,
+              status: 'complete',
+              reasoning_content: m.reasoning_content,
+              ...(isQna && parsedArgs?.question
+                ? {
+                    questionData: {
+                      questionId: m.callId || `hist-q-${idx}`,
+                      question: parsedArgs.question,
+                      options: Array.isArray(parsedArgs.options) ? parsedArgs.options : [],
+                      recommended: parsedArgs.recommended,
+                      answered: Boolean(selectedAnswer),
+                      selectedAnswer,
+                    },
+                    answered: Boolean(selectedAnswer),
+                    selectedAnswer,
+                  }
+                : {}),
+            };
+          }
         );
 
         set({
@@ -180,20 +220,68 @@ export const useChatStore = create<ChatState>((set, get) => ({
             set((state) => ({
               streamingText: state.streamingText + chunk,
             }));
+          } else if (event === 'question') {
+            const qData = eventData;
+            if (!qData?.questionId) return;
+
+            const answerText = qData.selectedAnswer || qData.answer;
+            const isAnswered = Boolean(qData.answered || answerText);
+            const questionObj: QnAQuestion = {
+              questionId: qData.questionId,
+              question: qData.question || 'Action needed:',
+              options: Array.isArray(qData.options) ? qData.options : [],
+              recommended: qData.recommended,
+              answered: isAnswered,
+              selectedAnswer: answerText,
+            };
+
+            set((state) => {
+              const msgId = `q-${qData.questionId}`;
+              const existing = state.messages.some((m) => m.id === msgId);
+              if (existing) {
+                return {
+                  messages: state.messages.map((m) =>
+                    m.id === msgId
+                      ? {
+                          ...m,
+                          questionData: questionObj,
+                          answered: isAnswered,
+                          selectedAnswer: answerText,
+                        }
+                      : m
+                  ),
+                };
+              }
+
+              const qMsg: ChatMessage = {
+                id: msgId,
+                role: 'AI',
+                type: 'TOOL_CALL',
+                name: 'qna_tool',
+                content: questionObj.question,
+                arguments: {
+                  question: questionObj.question,
+                  options: questionObj.options,
+                  recommended: questionObj.recommended,
+                },
+                questionData: questionObj,
+                answered: isAnswered,
+                selectedAnswer: answerText,
+                status: isAnswered ? 'complete' : 'running',
+              };
+
+              return {
+                messages: [...state.messages, qMsg],
+                pendingQuestion: isAnswered ? state.pendingQuestion : questionObj,
+              };
+            });
           } else if (event === 'tool_call') {
             const toolName = eventData?.name || 'unknown_tool';
             const toolArgs = eventData?.arguments || {};
 
-            // Intercept Q&A tool call for interactive display
-            if (toolName === 'qna_tool' && toolArgs.questionId) {
-              set({
-                pendingQuestion: {
-                  questionId: toolArgs.questionId,
-                  question: toolArgs.question || 'Action needed:',
-                  options: toolArgs.options || [],
-                  recommended: toolArgs.recommended,
-                },
-              });
+            // Q&A is rendered via the dedicated `question` event instead of a generic ToolCallCard
+            if (toolName.toLowerCase() === 'qna_tool') {
+              return;
             }
 
             set((state) => {
@@ -221,6 +309,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
             });
           } else if (event === 'tool_call_end') {
             const toolName = eventData?.name;
+            if (String(toolName || '').toLowerCase() === 'qna_tool') {
+              return;
+            }
             set((state) => ({
               activeToolCalls: state.activeToolCalls.map((t) =>
                 t.name === toolName && t.status === 'running'
@@ -241,8 +332,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
             const { streamingText, activeToolCalls, messages } = get();
             const committed: ChatMessage[] = [...messages];
 
-            // Commit completed tool calls
+            // Commit completed tool calls (skip qna_tool, which lives in messages via `question` event)
             for (const t of activeToolCalls) {
+              if (String(t.name || '').toLowerCase() === 'qna_tool') continue;
               committed.push({
                 id: `tool-${Date.now()}-${Math.random()}`,
                 role: 'AI',
@@ -306,15 +398,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
       });
 
       set((state) => ({
-        pendingQuestion: state.pendingQuestion
-          ? { ...state.pendingQuestion, selectedAnswer: answer }
-          : null,
+        messages: state.messages.map((m) =>
+          m.id === `q-${questionId}` || m.questionData?.questionId === questionId
+            ? {
+                ...m,
+                result: answer,
+                answered: true,
+                selectedAnswer: answer,
+                status: 'complete',
+                questionData: m.questionData
+                  ? { ...m.questionData, answered: true, selectedAnswer: answer }
+                  : undefined,
+              }
+            : m
+        ),
+        pendingQuestion:
+          state.pendingQuestion?.questionId === questionId
+            ? null
+            : state.pendingQuestion,
       }));
     } catch (err: any) {
       set({
         error: err.message || 'Failed to send answer',
       });
     }
+  },
+
+  updateLocalProjectDetails: (details) => {
+    set((state) => ({
+      projectDetails: state.projectDetails
+        ? { ...state.projectDetails, ...details }
+        : { ...details },
+    }));
   },
 
   abortStreaming: () => {

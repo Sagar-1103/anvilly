@@ -49,6 +49,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       const { data } = await request<{
         success: boolean;
         expoToken: UserExpoTokenInfo | null;
+        message?: string;
       }>({
         endpoint: '/api/user/expo-token',
         baseUrl: config.webUrl,
@@ -56,15 +57,19 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       });
 
       if (data.success) {
-        set({ expoToken: data.expoToken || null, isLoadingToken: false });
+        set({ expoToken: data.expoToken || null, isLoadingToken: false, tokenError: null });
       } else {
-        set({ expoToken: null, isLoadingToken: false });
+        set({
+          expoToken: null,
+          isLoadingToken: false,
+          tokenError: data.message || 'Failed to verify Expo token status',
+        });
       }
     } catch (err: any) {
       set({
         expoToken: null,
         isLoadingToken: false,
-        tokenError: err?.message || 'Failed to fetch Expo token',
+        tokenError: err?.message || 'Failed to verify Expo token status',
       });
     }
   },
@@ -142,7 +147,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
         totalCount: number;
         message?: string;
       }>({
-        endpoint: `/projects/${projectId}/builds`,
+        endpoint: `/api/projects/${projectId}/builds`,
         baseUrl: config.backendUrl,
         method: 'GET',
       });
@@ -172,7 +177,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
         message?: string;
         code?: string;
       }>({
-        endpoint: `/projects/${projectId}/build`,
+        endpoint: `/api/projects/${projectId}/build`,
         baseUrl: config.backendUrl,
         method: 'POST',
         body: JSON.stringify({ buildType }),
@@ -200,7 +205,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
     set({ cancelingBuildId: buildId });
     try {
       const { data } = await request<{ success: boolean; message?: string }>({
-        endpoint: `/projects/${projectId}/builds/${buildId}/cancel`,
+        endpoint: `/api/projects/${projectId}/builds/${buildId}/cancel`,
         baseUrl: config.backendUrl,
         method: 'POST',
       });

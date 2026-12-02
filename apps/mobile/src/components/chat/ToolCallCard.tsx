@@ -25,12 +25,14 @@ interface ToolCallCardProps {
   name: string;
   arguments?: Record<string, any>;
   status?: ToolCallStatus;
+  result?: any;
 }
 
 export function ToolCallCard({
   name,
   arguments: args = {},
   status = 'complete',
+  result,
 }: ToolCallCardProps) {
   const { colors } = useTheme();
 
@@ -66,9 +68,10 @@ export function ToolCallCard({
     label = 'Starting dev server';
     detail = args.command || '';
   } else if (normalized.includes('qna')) {
-    icon = <HelpCircle size={15} color={colors.text} strokeWidth={1.8} />;
-    label = 'Awaiting clarification';
-    detail = args.question || '';
+    const hasResult = typeof result === 'string' && result.trim().length > 0;
+    icon = <HelpCircle size={15} color="#D8B4FE" strokeWidth={1.8} />;
+    label = hasResult ? 'Clarification Answered' : 'Awaiting clarification';
+    detail = hasResult ? result : args.question || '';
   }
 
   const isRunning = status === 'running';

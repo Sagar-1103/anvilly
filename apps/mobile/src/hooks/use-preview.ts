@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { request, config } from '../lib/api';
+import { useChatStore } from '../stores/chat-store';
 
 interface UsePreviewOptions {
   projectId: string;
@@ -50,6 +51,13 @@ export function usePreview({
           if (data.url) setUrl(data.url);
           if (data.tunnelUrl) setTunnelUrl(data.tunnelUrl);
           if (data.expoUrl) setExpoUrl(data.expoUrl);
+          if (data.url || data.tunnelUrl || data.expoUrl) {
+            useChatStore.getState().updateLocalProjectDetails({
+              ...(data.url ? { url: data.url } : {}),
+              ...(data.tunnelUrl ? { tunnelUrl: data.tunnelUrl } : {}),
+              ...(data.expoUrl ? { expoUrl: data.expoUrl } : {}),
+            });
+          }
         }
       } catch (err: any) {
         // If we already have a URL and it's a refresh, don't wipe it completely

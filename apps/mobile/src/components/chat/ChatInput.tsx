@@ -1,22 +1,27 @@
 import React, { useState } from 'react';
 import {
   View,
+  Text,
   TextInput,
   StyleSheet,
   Pressable,
-  ActivityIndicator,
   Platform,
 } from 'react-native';
-import { ArrowUp, Square } from 'lucide-react-native';
+import { ArrowUp, Square, Cpu, ChevronDown } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
+import { getProviderDisplayName } from '../../constants/providers';
+import type { UserCredential } from '../../types/project';
 
 interface ChatInputProps {
   onSend: (prompt: string) => void;
   onStop?: () => void;
   isBusy: boolean;
   disabled?: boolean;
+  selectedCred?: UserCredential | null;
+  activeModel?: string;
+  onOpenModelModal?: () => void;
 }
 
 export function ChatInput({
@@ -24,9 +29,13 @@ export function ChatInput({
   onStop,
   isBusy,
   disabled = false,
+  selectedCred,
+  activeModel,
+  onOpenModelModal,
 }: ChatInputProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const [text, setText] = useState('');
+  const [isFocused, setIsFocused] = useState(false);
 
   const handleSend = () => {
     const trimmed = text.trim();
@@ -48,6 +57,11 @@ export function ChatInput({
   };
 
   const canSend = text.trim().length > 0 && !isBusy && !disabled;
+  const modelLabel = selectedCred
+    ? `${getProviderDisplayName(selectedCred.provider)} · ${
+        activeModel || selectedCred.model || 'Default'
+      }`
+    : 'Add API Key';
 
   return (
     <View
@@ -61,17 +75,25 @@ export function ChatInput({
     >
       <View
         style={[
-          styles.inputContainer,
+          styles.composerCard,
           {
             backgroundColor: colors.surfaceElevated,
-            borderColor: colors.border,
+            borderColor: isFocused
+              ? 'rgba(99, 102, 241, 0.6)'
+              : colors.border,
           },
         ]}
       >
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder={isBusy ? 'Agent is working...' : 'Ask follow-up or request changes...'}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
+          placeholder={
+            isBusy
+              ? 'Agent is working...'
+              : 'Describe what to build or change...'
+          }
           placeholderTextColor={colors.textMuted}
           multiline
           maxLength={2000}
@@ -79,37 +101,82 @@ export function ChatInput({
           style={[styles.input, { color: colors.text }]}
         />
 
-        {isBusy ? (
-          <Pressable
-            onPress={handleStop}
-            hitSlop={8}
-            style={[
-              styles.actionBtn,
-              { backgroundColor: colors.danger },
-            ]}
-          >
-            <Square size={13} color="#FFFFFF" fill="#FFFFFF" />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={handleSend}
-            disabled={!canSend}
-            hitSlop={8}
-            style={[
-              styles.actionBtn,
-              {
-                backgroundColor: canSend ? colors.primary : colors.surface,
-                borderColor: canSend ? colors.primary : colors.border,
-              },
-            ]}
-          >
-            <ArrowUp
-              size={16}
-              color={canSend ? colors.primaryText : colors.textMuted}
-              strokeWidth={2.4}
-            />
-          </Pressable>
-        )}
+        {/* Bottom Toolbar inside Composer */}
+        <View
+          style={[
+            styles.toolbarRow,
+            { borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : colors.border },
+          ]}
+        >
+          {onOpenModelModal ? (
+            <Pressable
+              onPress={() => {
+                if (Platform.OS !== 'web') {
+                  try {
+                    Haptics.selectionAsync();
+                  } catch {}
+                }
+                onOpenModelModal();
+              }}
+              style={({ pressed }) => [
+                styles.modelChip,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: selectedCred ? colors.border : colors.dangerBorder,
+                },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Cpu
+                size={12}
+                color={selectedCred ? '#A5B4FC' : colors.danger}
+                strokeWidth={2}
+              />
+              <Text
+                style={[
+                  styles.modelChipText,
+                  { color: selectedCred ? colors.textSecondary : colors.danger },
+                ]}
+                numberOfLines={1}
+              >
+                {modelLabel}
+              </Text>
+              <ChevronDown size={11.5} color={colors.textMuted} />
+            </Pressable>
+          ) : (
+            <View />
+          )}
+
+          {isBusy ? (
+            <Pressable
+              onPress={handleStop}
+              hitSlop={8}
+              style={[styles.actionBtn, { backgroundColor: colors.danger, borderColor: colors.danger }]}
+            >
+              <Square size={12} color="#FFFFFF" fill="#FFFFFF" />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={handleSend}
+              disabled={!canSend}
+              hitSlop={8}
+              style={[
+                styles.actionBtn,
+                {
+                  backgroundColor: canSend ? '#5856D6' : colors.surface,
+                  borderColor: canSend ? '#6366F1' : colors.border,
+                  opacity: canSend ? 1 : 0.55,
+                },
+              ]}
+            >
+              <ArrowUp
+                size={16}
+                color={canSend ? '#FFFFFF' : colors.textMuted}
+                strokeWidth={2.4}
+              />
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -118,36 +185,55 @@ export function ChatInput({
 const styles = StyleSheet.create({
   wrapper: {
     paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.xs + 2,
+    paddingTop: Spacing.xs + 3,
     paddingBottom: Platform.OS === 'ios' ? Spacing.sm : Spacing.md,
     borderTopWidth: 1,
   },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    borderRadius: Radius.lg,
+  composerCard: {
+    borderRadius: Radius.lg + 2,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    minHeight: 46,
-    maxHeight: 120,
-    gap: 8,
+    paddingTop: 8,
+    paddingBottom: 8,
+    gap: 6,
   },
   input: {
-    flex: 1,
-    fontSize: 14.5,
+    fontSize: 14,
     lineHeight: 20,
-    paddingTop: 6,
-    paddingBottom: 6,
-    maxHeight: 100,
+    minHeight: 38,
+    maxHeight: 110,
+    paddingTop: 2,
+    paddingBottom: 2,
+  },
+  toolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 7,
+    borderTopWidth: 1,
+    gap: 8,
+  },
+  modelChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    maxWidth: '75%',
+  },
+  modelChipText: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    flexShrink: 1,
   },
   actionBtn: {
-    width: 32,
-    height: 32,
+    width: 31,
+    height: 31,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 2,
     borderWidth: 1,
   },
 });

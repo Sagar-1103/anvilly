@@ -25,7 +25,7 @@ export function BuildList({
     return (
       <View style={styles.container}>
         <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-          Build History
+          Recent Builds
         </Text>
         {[1, 2].map((i) => (
           <View
@@ -47,7 +47,11 @@ export function BuildList({
             <View
               style={[
                 styles.skeletonLine,
-                { width: '70%', height: 12, backgroundColor: colors.surfaceElevated },
+                {
+                  width: '70%',
+                  height: 12,
+                  backgroundColor: colors.surfaceElevated,
+                },
               ]}
             />
           </View>
@@ -58,42 +62,54 @@ export function BuildList({
 
   if (builds.length === 0) {
     return (
-      <View
-        style={[
-          styles.emptyContainer,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-          },
-        ]}
-      >
+      <View style={styles.emptyWrap}>
         <View
           style={[
             styles.emptyIconBox,
             {
-              backgroundColor: colors.surfaceElevated,
+              backgroundColor: colors.surface,
               borderColor: colors.border,
             },
           ]}
         >
-          <PackageOpen size={24} color={colors.textSecondary} strokeWidth={1.75} />
+          <PackageOpen size={22} color={colors.textMuted} strokeWidth={1.7} />
         </View>
         <Text style={[styles.emptyTitle, { color: colors.text }]}>
           No Cloud Builds Yet
         </Text>
         <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-          Trigger an APK or AAB build above to compile your app and download ready-to-test binaries.
+          Triggered APK and AAB builds will appear here with download links and live status.
         </Text>
       </View>
     );
   }
 
+  const hasActive = builds.some(
+    (b) => b.status === 'QUEUED' || b.status === 'IN_PROGRESS'
+  );
+
   return (
     <View style={styles.container}>
       <View style={styles.titleRow}>
         <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-          Build History ({builds.length})
+          Build History
         </Text>
+        <View style={styles.titleMeta}>
+          {hasActive && <View style={styles.liveDot} />}
+          <View
+            style={[
+              styles.countBadge,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.countText, { color: colors.textMuted }]}>
+              {builds.length}
+            </Text>
+          </View>
+        </View>
       </View>
 
       <View style={styles.listStack}>
@@ -112,58 +128,81 @@ export function BuildList({
 
 const styles = StyleSheet.create({
   container: {
-    gap: 12,
+    gap: 10,
   },
   titleRow: {
-    paddingHorizontal: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 4,
   },
   sectionTitle: {
-    fontSize: 13.5,
+    fontSize: 12,
     fontWeight: '600',
-    letterSpacing: -0.2,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  titleMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#3B82F6',
+  },
+  countBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+  },
+  countText: {
+    fontSize: 11,
+    fontWeight: '600',
   },
   listStack: {
-    gap: 12,
+    gap: 10,
   },
   skeletonCard: {
     borderRadius: Radius.lg,
     borderWidth: 1,
     padding: Spacing.md,
     gap: 12,
-    height: 120,
+    height: 110,
     justifyContent: 'center',
   },
   skeletonLine: {
-    height: 16,
+    height: 15,
     borderRadius: 6,
   },
-  emptyContainer: {
-    borderRadius: Radius.xl,
-    borderWidth: 1,
-    padding: Spacing.xl,
+  emptyWrap: {
+    paddingVertical: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
-    marginTop: 6,
+    gap: 8,
   },
   emptyIconBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 15,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    letterSpacing: -0.3,
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: -0.2,
   },
   emptySubtitle: {
-    fontSize: 13,
+    fontSize: 12.5,
     textAlign: 'center',
     lineHeight: 18,
-    maxWidth: 280,
+    maxWidth: 270,
   },
 });

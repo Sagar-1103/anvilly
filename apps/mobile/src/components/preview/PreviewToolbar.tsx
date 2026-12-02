@@ -5,24 +5,13 @@ import * as Linking from 'expo-linking';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
-import { DeviceSwitcher } from './DeviceSwitcher';
-import type { DeviceViewport } from '../../types/files';
 
 interface PreviewToolbarProps {
   url?: string | null;
-  viewport?: DeviceViewport;
-  onViewportChange?: (v: DeviceViewport) => void;
   onReload?: () => void;
-  isReloading?: boolean;
 }
 
-export function PreviewToolbar({
-  url,
-  viewport,
-  onViewportChange,
-  onReload,
-  isReloading = false,
-}: PreviewToolbarProps) {
+export function PreviewToolbar({ url, onReload }: PreviewToolbarProps) {
   const { colors } = useTheme();
 
   const handleOpenExternal = async () => {
@@ -50,13 +39,7 @@ export function PreviewToolbar({
         },
       ]}
     >
-      <View style={styles.left}>
-        {viewport && onViewportChange && (
-          <DeviceSwitcher current={viewport} onChange={onViewportChange} />
-        )}
-      </View>
-
-      <View style={styles.right}>
+      <View style={styles.actions}>
         {onReload && (
           <Pressable
             onPress={handleReload}
@@ -107,19 +90,15 @@ const styles = StyleSheet.create({
   toolbar: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'center',
     paddingHorizontal: Spacing.md,
     paddingVertical: 8,
     borderBottomWidth: 1,
   },
-  left: {
+  actions: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  right: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   actionBtn: {
     width: 32,

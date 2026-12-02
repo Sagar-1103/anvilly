@@ -20,7 +20,9 @@ import {
   ChevronUp,
   Copy,
   Check,
+  Share2,
 } from 'lucide-react-native';
+import { Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
@@ -71,9 +73,30 @@ export function BuildCard({ build, onCancel, isCanceling = false }: BuildCardPro
   };
 
   const handleOpenDashboard = () => {
-    if (!build.expoBuildUrl) return;
+    const dashboardUrl =
+      build.expoBuildUrl ||
+      (build.expoBuildId
+        ? `https://expo.dev/builds/${build.expoBuildId}`
+        : null);
+    if (!dashboardUrl) return;
     triggerHaptic();
-    Linking.openURL(build.expoBuildUrl);
+    Linking.openURL(dashboardUrl);
+  };
+
+  const handleShareArtifact = async () => {
+    if (!build.artifactUrl) return;
+    triggerHaptic();
+    if (Platform.OS === 'web') {
+      await Clipboard.setStringAsync(build.artifactUrl);
+      return;
+    }
+    try {
+      await Share.share(
+        Platform.OS === 'ios'
+          ? { title: `Download ${build.buildType}`, url: build.artifactUrl }
+          : { title: `Download ${build.buildType}`, message: build.artifactUrl }
+      );
+    } catch {}
   };
 
   const handleCancel = () => {
@@ -272,27 +295,49 @@ export function BuildCard({ build, onCancel, isCanceling = false }: BuildCardPro
       {/* Action Buttons */}
       <View style={styles.actionsRow}>
         {isFinished && build.artifactUrl && (
-          <Pressable
-            onPress={handleDownload}
-            style={[
-              styles.primaryBtn,
-              { backgroundColor: colors.primary },
-            ]}
-          >
-            <Download
-              size={15}
-              color={colors.primaryText}
-              strokeWidth={2.2}
-            />
-            <Text
-              style={[styles.primaryBtnText, { color: colors.primaryText }]}
+          <>
+            <Pressable
+              onPress={handleDownload}
+              style={[
+                styles.primaryBtn,
+                { backgroundColor: colors.primary },
+              ]}
             >
-              Download {isApk ? 'APK' : 'Bundle'}
-            </Text>
-          </Pressable>
+              <Download
+                size={15}
+                color={colors.primaryText}
+                strokeWidth={2.2}
+              />
+              <Text
+                style={[styles.primaryBtnText, { color: colors.primaryText }]}
+              >
+                Download {isApk ? 'APK' : 'Bundle'}
+              </Text>
+            </Pressable>
+
+            {Platform.OS !== 'web' && (
+              <Pressable
+                onPress={handleShareArtifact}
+                hitSlop={6}
+                style={[
+                  styles.iconActionBtn,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Share2
+                  size={15}
+                  color={colors.textSecondary}
+                  strokeWidth={1.9}
+                />
+              </Pressable>
+            )}
+          </>
         )}
 
-        {build.expoBuildUrl && (
+        {(build.expoBuildUrl || build.expoBuildId) && (
           <Pressable
             onPress={handleOpenDashboard}
             style={[
@@ -478,6 +523,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+  },
+  iconActionBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryBtnText: {
     fontSize: 13,

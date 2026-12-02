@@ -1,17 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
-import {
-  ChevronRight,
-  ChevronDown,
-  Folder,
-  FolderOpen,
-  FileCode,
-  Braces,
-  Palette,
-  FileText,
-} from 'lucide-react-native';
+import { View, Text, StyleSheet, Pressable, Platform } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { ChevronRight, ChevronDown, Folder, FolderOpen } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius } from '../../constants/theme';
+import { FileTypeIcon } from './FileTypeIcon';
 import type { FileNode } from '../../types/files';
 
 interface FileTreeItemProps {
@@ -19,6 +12,7 @@ interface FileTreeItemProps {
   depth?: number;
   expandedFolders: Set<string>;
   activeFilePath?: string | null;
+  openFilePaths?: Set<string>;
   onToggleFolder: (path: string) => void;
   onSelectFile: (path: string) => void;
 }
@@ -28,31 +22,23 @@ export function FileTreeItem({
   depth = 0,
   expandedFolders,
   activeFilePath,
+  openFilePaths,
   onToggleFolder,
   onSelectFile,
 }: FileTreeItemProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const isFolder = node.type === 'folder';
   const isExpanded = expandedFolders.has(node.path);
   const isActive = activeFilePath === node.path;
-
-  // Extension-based icon
-  const getFileIcon = (fileName: string) => {
-    const ext = fileName.split('.').pop()?.toLowerCase();
-    if (['tsx', 'ts', 'jsx', 'js'].includes(ext || '')) {
-      return <FileCode size={15} color={colors.primary} strokeWidth={1.8} />;
-    }
-    if (ext === 'json') {
-      return <Braces size={15} color="#F59E0B" strokeWidth={1.8} />;
-    }
-    if (['css', 'scss'].includes(ext || '')) {
-      return <Palette size={15} color="#3B82F6" strokeWidth={1.8} />;
-    }
-    return <FileText size={15} color={colors.textSecondary} strokeWidth={1.8} />;
-  };
+  const isOpenInTab = !isFolder && openFilePaths?.has(node.path);
 
   const handlePress = () => {
+    if (Platform.OS !== 'web') {
+      try {
+        Haptics.selectionAsync();
+      } catch {}
+    }
     if (isFolder) {
       onToggleFolder(node.path);
     } else {
@@ -66,25 +52,22 @@ export function FileTreeItem({
         onPress={handlePress}
         style={({ pressed }) => [
           styles.row,
-          { paddingLeft: depth * 16 + 12 },
-          isActive && { backgroundColor: colors.surfaceElevated },
-          pressed && { opacity: 0.7 },
+          isActive && {
+            backgroundColor: isDark
+              ? 'rgba(139, 92, 246, 0.14)'
+              : 'rgba(124, 58, 237, 0.08)',
+          },
+          pressed && {
+            backgroundColor: colors.surfaceElevated,
+          },
         ]}
       >
         {isFolder ? (
           <View style={styles.chevronBox}>
             {isExpanded ? (
-              <ChevronDown
-                size={14}
-                color={colors.textMuted}
-                strokeWidth={2}
-              />
+              <ChevronDown size={13.5} color={colors.textMuted} strokeWidth={2} />
             ) : (
-              <ChevronRight
-                size={14}
-                color={colors.textMuted}
-                strokeWidth={2}
-              />
+              <ChevronRight size={13.5} color={colors.textMuted} strokeWidth={2} />
             )}
           </View>
         ) : (
@@ -94,12 +77,12 @@ export function FileTreeItem({
         <View style={styles.iconBox}>
           {isFolder ? (
             isExpanded ? (
-              <FolderOpen size={16} color={colors.text} strokeWidth={1.8} />
+              <FolderOpen size={15.5} color="#F59E0B" strokeWidth={1.8} />
             ) : (
-              <Folder size={16} color={colors.textSecondary} strokeWidth={1.8} />
+              <Folder size={15.5} color="#F59E0B" strokeWidth={1.8} />
             )
           ) : (
-            getFileIcon(node.name)
+            <FileTypeIcon fileName={node.name} />
           )}
         </View>
 
@@ -107,7 +90,11 @@ export function FileTreeItem({
           style={[
             styles.name,
             {
-              color: isActive ? colors.text : colors.text,
+              color: isActive
+                ? colors.text
+                : isFolder
+                  ? colors.text
+                  : colors.textSecondary,
               fontWeight: isActive ? '600' : isFolder ? '500' : '400',
             },
           ]}
@@ -115,11 +102,27 @@ export function FileTreeItem({
         >
           {node.name}
         </Text>
+
+        {isOpenInTab && (
+          <View
+            style={[
+              styles.openDot,
+              {
+                backgroundColor: isActive ? '#8B5CF6' : colors.textMuted,
+              },
+            ]}
+          />
+        )}
       </Pressable>
 
-      {/* Render children if folder is expanded */}
+      {/* Nested Children with vertical guide line */}
       {isFolder && isExpanded && node.children && (
-        <View>
+        <View
+          style={[
+            styles.childrenWrap,
+            { borderLeftColor: colors.border },
+          ]}
+        >
           {node.children.map((child) => (
             <FileTreeItem
               key={child.path}
@@ -127,6 +130,7 @@ export function FileTreeItem({
               depth={depth + 1}
               expandedFolders={expandedFolders}
               activeFilePath={activeFilePath}
+              openFilePaths={openFilePaths}
               onToggleFolder={onToggleFolder}
               onSelectFile={onSelectFile}
             />
@@ -141,25 +145,40 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 7,
+    paddingVertical: 8,
+    paddingLeft: 10,
     paddingRight: 12,
     borderRadius: Radius.sm,
+    marginHorizontal: 4,
   },
   chevronBox: {
     width: 16,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 4,
   },
   indentSpacer: {
-    width: 16,
+    width: 10,
+    marginRight: 4,
   },
   iconBox: {
-    marginHorizontal: 6,
+    width: 24,
     alignItems: 'center',
     justifyContent: 'center',
+    marginRight: 7,
   },
   name: {
     fontSize: 13.5,
     flex: 1,
+  },
+  openDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    marginLeft: 8,
+  },
+  childrenWrap: {
+    borderLeftWidth: 1,
+    marginLeft: 22,
   },
 });

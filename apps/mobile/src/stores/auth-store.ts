@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { secureStore } from '../lib/secure-store';
 import { request, config } from '../lib/api';
+import { useBuildStore } from './build-store';
 
 export interface User {
   id: string;
@@ -130,6 +131,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     await secureStore.clearAll();
+    useBuildStore.setState({
+      builds: [],
+      expoToken: null,
+      isLoadingBuilds: false,
+      isTriggeringBuild: false,
+      cancelingBuildId: null,
+      buildError: null,
+      isLoadingToken: false,
+      tokenError: null,
+    });
     set({
       token: null,
       user: null,

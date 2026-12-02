@@ -16,6 +16,7 @@ export interface QnAQuestion {
   question: string;
   options: string[];
   recommended?: number;
+  answered?: boolean;
   selectedAnswer?: string;
 }
 
@@ -31,12 +32,16 @@ export interface ChatMessage {
   status?: ToolCallStatus;
   reasoning_content?: string;
   createdAt?: string;
+  questionData?: QnAQuestion;
+  answered?: boolean;
+  selectedAnswer?: string;
 }
 
 export type SSEEventName =
   | 'text'
   | 'tool_call'
   | 'tool_call_end'
+  | 'question'
   | 'error'
   | 'done';
 
