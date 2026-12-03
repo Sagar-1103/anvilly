@@ -7,6 +7,8 @@ import { useAuthStore } from '../stores/auth-store';
 import { useThemeStore } from '../stores/theme-store';
 import { useTheme } from '../hooks/use-theme';
 import { Colors } from '../constants/theme';
+import { useNotificationListeners } from '../hooks/use-notifications';
+import { NotificationBanner } from '../components/ui/NotificationBanner';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -14,6 +16,8 @@ export default function RootLayout() {
   const { isAuthenticated, isLoading, hasCompletedOnboarding, hydrate } = useAuthStore();
   const segments = useSegments();
   const { colors } = useTheme();
+
+  useNotificationListeners();
 
   useEffect(() => {
     Promise.all([hydrate(), useThemeStore.getState().hydrateTheme()]).then(() => {
@@ -76,6 +80,7 @@ export default function RootLayout() {
         <Stack.Screen name="project/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="project/[id]/builds" options={{ headerShown: false }} />
       </Stack>
+      <NotificationBanner />
     </SafeAreaProvider>
   );
 }

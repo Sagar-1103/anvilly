@@ -3,6 +3,8 @@ import { prisma } from "@repo/db";
 import { env } from "../constants/env";
 import Sandbox from "@e2b/code-interpreter";
 import { resolveUserExpoToken } from "../utils/credential-client";
+import { sendPushNotification } from "../utils/push-notifications";
+import { isAuthorizedInternalOrCron } from "./notification.controller";
 
 function sanitizePackageName(name: string): string {
   const clean = name.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -414,74 +416,12 @@ export const getProjectBuilds = async (
     if (activeBuilds.length > 0) {
       const expoCred = await resolveUserExpoToken(userId);
       if (expoCred?.token) {
-        // Poll Expo API for status updates
         for (const build of activeBuilds) {
-          try {
-            const expoRes = await fetch("https://api.expo.dev/graphql", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${expoCred.token}`,
-              },
-              body: JSON.stringify({
-                query: `query GetBuild($buildId: ID!) {
-                  builds {
-                    byId(buildId: $buildId) {
-                    id
-                    status
-                    artifacts {
-                      buildUrl
-                    }
-                    error {
-                      message
-                    }
-                  }
-                }
-              }`,
-                variables: { buildId: build.expoBuildId },
-              }),
-            });
-
-            if (expoRes.ok) {
-              const expoData = (await expoRes.json()) as any;
-              const bData = expoData?.data?.builds?.byId;
-              if (bData) {
-                let newStatus: string = build.status;
-                let artifactUrl: string | null = build.artifactUrl;
-                let errorDetails: string | null = build.errorDetails;
-
-                const statusLower = (bData.status || "").toLowerCase();
-                if (statusLower === "finished") {
-                  newStatus = "FINISHED";
-                  artifactUrl = bData.artifacts?.buildUrl || null;
-                } else if (statusLower === "errored") {
-                  newStatus = "ERRORED";
-                  errorDetails = bData.error?.message || "EAS Cloud Build failed";
-                } else if (statusLower === "canceled") {
-                  newStatus = "CANCELED";
-                } else if (statusLower === "in-progress" || statusLower === "in_progress") {
-                  newStatus = "IN_PROGRESS";
-                }
-
-                if (newStatus !== build.status || artifactUrl !== build.artifactUrl) {
-                  await (prisma as any).projectBuild.update({
-                    where: { id: build.id },
-                    data: {
-                      status: newStatus,
-                      artifactUrl,
-                      errorDetails,
-                      updatedAt: new Date(),
-                    },
-                  });
-                  build.status = newStatus;
-                  build.artifactUrl = artifactUrl;
-                  build.errorDetails = errorDetails;
-                }
-              }
-            }
-          } catch (pollErr) {
-            console.warn(`[getProjectBuilds] Failed to poll status for build ${build.id}:`, pollErr);
-          }
+          await syncBuildStatus(build, expoCred.token, {
+            id: project.id,
+            title: project.title || "Your app",
+            userId,
+          });
         }
       }
     }
@@ -593,4 +533,198 @@ export const cancelProjectBuild = async (
     build: updatedBuild,
   });
 };
+
+async function syncBuildStatus(
+  build: any,
+  expoToken: string,
+  projectMeta: { id: string; title: string | null; userId: string }
+): Promise<boolean> {
+  try {
+    const expoRes = await fetch("https://api.expo.dev/graphql", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${expoToken}`,
+      },
+      signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({
+        query: `query GetBuild($buildId: ID!) {
+          builds {
+            byId(buildId: $buildId) {
+              id
+              status
+              artifacts {
+                buildUrl
+              }
+              error {
+                message
+              }
+            }
+          }
+        }`,
+        variables: { buildId: build.expoBuildId },
+      }),
+    });
+
+    if (!expoRes.ok) return false;
+
+    const expoData = (await expoRes.json()) as any;
+    const bData = expoData?.data?.builds?.byId;
+    if (!bData) return false;
+
+    let newStatus: string = build.status;
+    let artifactUrl: string | null = build.artifactUrl;
+    let errorDetails: string | null = build.errorDetails;
+
+    const statusLower = (bData.status || "").toLowerCase();
+    if (statusLower === "finished") {
+      newStatus = "FINISHED";
+      artifactUrl = bData.artifacts?.buildUrl || null;
+    } else if (statusLower === "errored") {
+      newStatus = "ERRORED";
+      errorDetails = bData.error?.message || "EAS Cloud Build failed";
+    } else if (statusLower === "canceled") {
+      newStatus = "CANCELED";
+    } else if (statusLower === "in-progress" || statusLower === "in_progress") {
+      newStatus = "IN_PROGRESS";
+    }
+
+    if (newStatus === build.status && artifactUrl === build.artifactUrl) {
+      return false;
+    }
+
+    const previousStatus = build.status;
+    // Atomic check ensures duplicate concurrent polls only send one notification
+    const updateResult = await (prisma as any).projectBuild.updateMany({
+      where: {
+        id: build.id,
+        status: previousStatus,
+      },
+      data: {
+        status: newStatus,
+        artifactUrl,
+        errorDetails,
+        updatedAt: new Date(),
+      },
+    });
+
+    build.status = newStatus;
+    build.artifactUrl = artifactUrl;
+    build.errorDetails = errorDetails;
+
+    if (updateResult.count === 0) return false;
+
+    const wasActive = previousStatus === "QUEUED" || previousStatus === "IN_PROGRESS";
+    const appTitle = projectMeta.title || "your app";
+    if (wasActive && newStatus === "FINISHED") {
+      await sendPushNotification({
+        userId: projectMeta.userId,
+        category: "buildComplete",
+        title: "Build Ready",
+        body: `Your ${build.platform || "mobile"} build for ${appTitle} is ready to download.`,
+        data: { type: "build_complete", projectId: projectMeta.id, buildId: build.id },
+        channelId: "builds",
+      });
+    } else if (wasActive && newStatus === "ERRORED") {
+      await sendPushNotification({
+        userId: projectMeta.userId,
+        category: "buildFailed",
+        title: "Build Failed",
+        body: `Your ${build.platform || "mobile"} build for ${appTitle} failed. Tap to inspect logs.`,
+        data: { type: "build_failed", projectId: projectMeta.id, buildId: build.id },
+        channelId: "builds",
+      });
+    }
+
+    return true;
+  } catch (pollErr) {
+    console.warn(`[syncBuildStatus] Failed to poll build ${build.id}:`, pollErr);
+    return false;
+  }
+}
+
+const POLL_BATCH_SIZE = 5;
+const POLL_TIME_BUDGET_MS = 20_000;
+
+export async function pollAllActiveBuilds(): Promise<{ polled: number; updated: number }> {
+  const startedAt = Date.now();
+  const activeBuilds = await (prisma as any).projectBuild.findMany({
+    where: {
+      status: { in: ["QUEUED", "IN_PROGRESS"] },
+      expoBuildId: { not: null },
+    },
+    include: {
+      project: {
+        select: { id: true, title: true, userId: true },
+      },
+    },
+    orderBy: { updatedAt: "asc" },
+    take: 50,
+  });
+
+  if (activeBuilds.length === 0) {
+    return { polled: 0, updated: 0 };
+  }
+
+  const userIds: string[] = Array.from(
+    new Set(
+      activeBuilds
+        .map((b: any) => b.project?.userId)
+        .filter((id: unknown): id is string => typeof id === "string" && id.length > 0)
+    )
+  );
+
+  const tokenCache = new Map<string, string | null>();
+  for (let i = 0; i < userIds.length; i += POLL_BATCH_SIZE) {
+    if (Date.now() - startedAt >= POLL_TIME_BUDGET_MS) break;
+    const batch = userIds.slice(i, i + POLL_BATCH_SIZE);
+    const resolved = await Promise.all(
+      batch.map(async (uid) => ({ uid, cred: await resolveUserExpoToken(uid) }))
+    );
+    for (const item of resolved) {
+      tokenCache.set(item.uid, item.cred?.token ?? null);
+    }
+  }
+
+  let polled = 0;
+  let updated = 0;
+
+  for (let i = 0; i < activeBuilds.length; i += POLL_BATCH_SIZE) {
+    if (Date.now() - startedAt >= POLL_TIME_BUDGET_MS) break;
+
+    const batch = activeBuilds.slice(i, i + POLL_BATCH_SIZE);
+    const results = await Promise.all(
+      batch.map(async (build: any) => {
+        const project = build.project;
+        const expoToken = project?.userId ? tokenCache.get(project.userId) : null;
+        if (!expoToken) return false;
+        polled++;
+        return syncBuildStatus(build, expoToken, project);
+      })
+    );
+
+    for (const changed of results) {
+      if (changed) updated++;
+    }
+  }
+
+  return { polled, updated };
+}
+
+export async function pollActiveBuildsHandler(req: Request): Promise<Response> {
+  if (!isAuthorizedInternalOrCron(req)) {
+    return Response.json({ success: false, message: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const result = await pollAllActiveBuilds();
+    return Response.json({ success: true, ...result });
+  } catch (err: any) {
+    console.error("[pollActiveBuildsHandler] Error:", err?.message || err);
+    return Response.json(
+      { success: false, message: "Failed to poll active builds" },
+      { status: 500 }
+    );
+  }
+}
 

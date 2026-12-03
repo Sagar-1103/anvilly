@@ -2,6 +2,7 @@ import type Sandbox from "@e2b/code-interpreter";
 import type { EventStream } from "../event-stream";
 
 import type { ToolDefinition } from "../../providers/types";
+import { sendPushNotification } from "../push-notifications";
 
 export const qnaTool: ToolDefinition = {
     type: 'function',
@@ -65,6 +66,17 @@ export const qnaToolHandler = async (
             recommended,
             answered: false,
         });
+
+        if (context?.userId && context?.projectId) {
+            void sendPushNotification({
+                userId: context.userId,
+                category: "agentDone",
+                title: "Input Needed",
+                body: question.length > 110 ? `${question.slice(0, 107)}...` : question,
+                data: { type: "agent_question", projectId: context.projectId },
+                channelId: "agent",
+            });
+        }
 
         return new Promise<string>((resolve) => {
             const pingIntervalId = setInterval(() => {

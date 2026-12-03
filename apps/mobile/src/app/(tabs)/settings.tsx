@@ -6,15 +6,31 @@ import {
   ScrollView,
   Pressable,
   Platform,
+  Switch,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Key, LogOut, ChevronRight, Rocket } from 'lucide-react-native';
+import {
+  Key,
+  LogOut,
+  ChevronRight,
+  Rocket,
+  Bell,
+  BellOff,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+} from 'lucide-react-native';
 import { useAuthStore } from '../../stores/auth-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useBuildStore } from '../../stores/build-store';
+import {
+  useNotificationStore,
+  type NotificationPreferences,
+} from '../../stores/notification-store';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
 import type { ThemeMode } from '../../stores/theme-store';
@@ -35,6 +51,14 @@ export default function SettingsScreen() {
     activeModel,
   } = useProjectStore();
   const { expoToken, fetchExpoToken } = useBuildStore();
+  const {
+    permissionStatus,
+    preferences,
+    refreshPermissionStatus,
+    registerDeviceToken,
+    loadPreferences,
+    updatePreference,
+  } = useNotificationStore();
 
   const { colors, isDark, themeMode, setThemeMode } = useTheme();
 
@@ -47,7 +71,9 @@ export default function SettingsScreen() {
     useCallback(() => {
       fetchCredentials();
       fetchExpoToken();
-    }, [fetchCredentials, fetchExpoToken])
+      void refreshPermissionStatus();
+      void loadPreferences();
+    }, [fetchCredentials, fetchExpoToken, loadPreferences, refreshPermissionStatus])
   );
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
@@ -227,6 +253,181 @@ export default function SettingsScreen() {
             themeMode={themeMode}
             onSelectTheme={handleSelectTheme}
           />
+        </View>
+
+        {/* Section: Notifications */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
+            Notifications
+          </Text>
+          <View
+            style={[
+              styles.groupedCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            {permissionStatus === 'denied' && (
+              <>
+                <Pressable
+                  onPress={() => {
+                    triggerHaptic();
+                    void Linking.openSettings();
+                  }}
+                  style={({ pressed }) => [
+                    styles.itemRow,
+                    pressed && { backgroundColor: colors.surfaceHover },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.iconSquare,
+                      {
+                        backgroundColor: colors.dangerBg,
+                        borderColor: colors.dangerBorder,
+                      },
+                    ]}
+                  >
+                    <BellOff size={17} color={colors.danger} strokeWidth={1.8} />
+                  </View>
+                  <View style={styles.itemTextWrap}>
+                    <Text style={[styles.itemTitle, { color: colors.text }]}>
+                      Notifications Disabled
+                    </Text>
+                    <Text style={[styles.itemSubtitle, { color: colors.textMuted }]}>
+                      Enable push alerts in System Settings
+                    </Text>
+                  </View>
+                  <ChevronRight
+                    size={16}
+                    color={colors.textMuted}
+                    strokeWidth={1.8}
+                  />
+                </Pressable>
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              </>
+            )}
+
+            {permissionStatus === 'undetermined' && Platform.OS !== 'web' && (
+              <>
+                <Pressable
+                  onPress={() => {
+                    triggerHaptic();
+                    void registerDeviceToken();
+                  }}
+                  style={({ pressed }) => [
+                    styles.itemRow,
+                    pressed && { backgroundColor: colors.surfaceHover },
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.iconSquare,
+                      {
+                        backgroundColor: colors.surfaceElevated,
+                        borderColor: colors.border,
+                      },
+                    ]}
+                  >
+                    <Bell size={17} color={colors.text} strokeWidth={1.8} />
+                  </View>
+                  <View style={styles.itemTextWrap}>
+                    <Text style={[styles.itemTitle, { color: colors.text }]}>
+                      Enable Push Alerts
+                    </Text>
+                    <Text style={[styles.itemSubtitle, { color: colors.textMuted }]}>
+                      Get notified when builds and agent tasks finish
+                    </Text>
+                  </View>
+                  <ChevronRight
+                    size={16}
+                    color={colors.textMuted}
+                    strokeWidth={1.8}
+                  />
+                </Pressable>
+                <View style={[styles.divider, { backgroundColor: colors.border }]} />
+              </>
+            )}
+
+            {(
+              [
+                {
+                  key: 'buildComplete',
+                  title: 'Build Completed',
+                  subtitle: 'Notify when an APK or AAB build is ready',
+                  Icon: CheckCircle2,
+                },
+                {
+                  key: 'buildFailed',
+                  title: 'Build Failed',
+                  subtitle: 'Notify if an EAS cloud build errors',
+                  Icon: AlertCircle,
+                },
+                {
+                  key: 'agentDone',
+                  title: 'AI Agent Updates',
+                  subtitle: 'Notify when generation finishes or asks a question',
+                  Icon: Sparkles,
+                },
+              ] as const satisfies ReadonlyArray<{
+                key: keyof NotificationPreferences;
+                title: string;
+                subtitle: string;
+                Icon: typeof CheckCircle2;
+              }>
+            ).map((item, idx) => {
+              const Icon = item.Icon;
+              const enabled = preferences[item.key];
+              return (
+                <React.Fragment key={item.key}>
+                  {idx > 0 && (
+                    <View
+                      style={[styles.divider, { backgroundColor: colors.border }]}
+                    />
+                  )}
+                  <View style={styles.itemRow}>
+                    <View
+                      style={[
+                        styles.iconSquare,
+                        {
+                          backgroundColor: colors.surfaceElevated,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Icon size={17} color={colors.text} strokeWidth={1.8} />
+                    </View>
+                    <View style={styles.itemTextWrap}>
+                      <Text style={[styles.itemTitle, { color: colors.text }]}>
+                        {item.title}
+                      </Text>
+                      <Text
+                        style={[styles.itemSubtitle, { color: colors.textMuted }]}
+                      >
+                        {item.subtitle}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={enabled}
+                      onValueChange={(val) => {
+                        triggerHaptic();
+                        void updatePreference(item.key, val);
+                      }}
+                      trackColor={{
+                        false: colors.surfaceElevated,
+                        true: colors.primary,
+                      }}
+                      thumbColor={
+                        enabled ? colors.primaryText : colors.textSecondary
+                      }
+                    />
+                  </View>
+                </React.Fragment>
+              );
+            })}
+          </View>
         </View>
 
         {/* Section: Session */}

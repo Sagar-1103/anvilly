@@ -7,6 +7,13 @@ const ONBOARDING_KEY = 'anvilly_onboarding_completed';
 const HAPTICS_KEY = 'anvilly_haptics_enabled';
 const DEFAULT_MODEL_KEY = 'anvilly_default_model';
 const THEME_MODE_KEY = 'anvilly_theme_mode';
+const NOTIFICATION_PREFS_KEY = 'anvilly_notification_prefs';
+
+export interface StoredNotificationPrefs {
+  buildComplete: boolean;
+  buildFailed: boolean;
+  agentDone: boolean;
+}
 
 // Web fallback memory cache if run on web simulator
 let memoryStorage: Record<string, string> = {};
@@ -192,6 +199,38 @@ export const secureStore = {
       await SecureStore.setItemAsync(THEME_MODE_KEY, mode);
     } catch (e) {
       console.warn('[secureStore] setThemeMode error:', e);
+    }
+  },
+
+  async getNotificationPrefs(): Promise<StoredNotificationPrefs | null> {
+    try {
+      const raw =
+        Platform.OS === 'web'
+          ? localStorage.getItem(NOTIFICATION_PREFS_KEY) || memoryStorage[NOTIFICATION_PREFS_KEY]
+          : await SecureStore.getItemAsync(NOTIFICATION_PREFS_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return {
+        buildComplete: typeof parsed.buildComplete === 'boolean' ? parsed.buildComplete : true,
+        buildFailed: typeof parsed.buildFailed === 'boolean' ? parsed.buildFailed : true,
+        agentDone: typeof parsed.agentDone === 'boolean' ? parsed.agentDone : true,
+      };
+    } catch {
+      return null;
+    }
+  },
+
+  async setNotificationPrefs(prefs: StoredNotificationPrefs): Promise<void> {
+    try {
+      const json = JSON.stringify(prefs);
+      if (Platform.OS === 'web') {
+        localStorage.setItem(NOTIFICATION_PREFS_KEY, json);
+        memoryStorage[NOTIFICATION_PREFS_KEY] = json;
+        return;
+      }
+      await SecureStore.setItemAsync(NOTIFICATION_PREFS_KEY, json);
+    } catch (e) {
+      console.warn('[secureStore] setNotificationPrefs error:', e);
     }
   },
 };

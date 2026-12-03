@@ -14,9 +14,11 @@ model User {
   password  String?
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
-  projects  Project[]
-  apiKeys   UserApiKey[]
-  expoToken ExpoToken?
+  projects               Project[]
+  apiKeys                UserApiKey[]
+  expoToken              ExpoToken?
+  pushTokens             PushToken[]
+  notificationPreference NotificationPreference?
 }
 
 model Project {
@@ -150,4 +152,27 @@ model ProjectBuild {
   updatedAt    DateTime      @updatedAt
 
   @@index([projectId])
+}
+
+model PushToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  platform  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model NotificationPreference {
+  id            String   @id @default(uuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  buildComplete Boolean  @default(true)
+  buildFailed   Boolean  @default(true)
+  agentDone     Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 }

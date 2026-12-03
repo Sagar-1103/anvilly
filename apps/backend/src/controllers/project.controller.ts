@@ -24,6 +24,7 @@ import {
   clearActiveSession,
 } from "../utils/redis";
 import { classifyLLMError } from "../utils/llm-error-handler";
+import { sendPushNotification } from "../utils/push-notifications";
 
 export const createProject = async (req: Request): Promise<Response> => {
   const userId = getUserId(req);
@@ -198,6 +199,7 @@ export const updateProject = async (
   const eventStream = new EventStream(req);
 
   (async () => {
+    let failed = false;
     try {
       const sandbox = await Sandbox.connect(project.sandboxId);
       await sandbox.setTimeout(env.sandboxTimeoutMs);
@@ -213,6 +215,7 @@ export const updateProject = async (
         userProviderResult.defaultModel
       );
     } catch (err: any) {
+      failed = true;
       console.error("Unhandled error in prompt execution:", err);
       const classified = classifyLLMError(err, userProviderResult.providerName);
       eventStream.send("error", classified);
@@ -221,6 +224,16 @@ export const updateProject = async (
     } finally {
       eventStream.end();
       await releaseAgentLock(userId, projectId);
+      if (!failed) {
+        await sendPushNotification({
+          userId,
+          category: "agentDone",
+          title: "App Ready",
+          body: `${project.title} finished updating.`,
+          data: { type: "agent_done", projectId },
+          channelId: "agent",
+        });
+      }
     }
   })();
 

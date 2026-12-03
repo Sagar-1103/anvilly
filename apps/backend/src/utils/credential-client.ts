@@ -75,6 +75,7 @@ export async function resolveUserExpoToken(
         "X-Internal-Secret": env.internalServiceSecret,
       },
       body: JSON.stringify({ userId }),
+      signal: AbortSignal.timeout(5000),
     });
 
     if (!response.ok) {

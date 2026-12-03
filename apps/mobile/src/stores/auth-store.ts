@@ -7,6 +7,7 @@ import {
   signOutGoogleNative,
 } from '../lib/oauth';
 import { useBuildStore } from './build-store';
+import { useNotificationStore } from './notification-store';
 import type { OAuthProvider } from '../components/auth/SocialAuthButtons';
 
 export interface User {
@@ -212,7 +213,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setAuthError: (error) => set({ error }),
 
   logout: async () => {
+    await useNotificationStore.getState().unregisterDeviceToken();
     await Promise.all([secureStore.clearAll(), signOutGoogleNative()]);
+    useNotificationStore.getState().reset();
     useBuildStore.setState({
       builds: [],
       expoToken: null,
