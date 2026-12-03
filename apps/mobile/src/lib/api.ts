@@ -1,10 +1,15 @@
 import { secureStore } from './secure-store';
 
-// Default URLs: On physical devices via Expo Go, you should set EXPO_PUBLIC_WEB_URL or EXPO_PUBLIC_BACKEND_URL
-// to your machine's local network IP (e.g., http://192.168.1.x:3000)
+const webUrl = process.env.EXPO_PUBLIC_WEB_URL?.trim();
+const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL?.trim();
+
+if (!webUrl || !backendUrl) {
+  throw new Error('Missing EXPO_PUBLIC_WEB_URL or EXPO_PUBLIC_BACKEND_URL');
+}
+
 export const config = {
-  webUrl: process.env.EXPO_PUBLIC_WEB_URL || 'http://localhost:3000',
-  backendUrl: process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3001',
+  webUrl,
+  backendUrl,
 };
 
 interface RequestOptions extends RequestInit {

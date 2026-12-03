@@ -4,7 +4,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/server.ts": {
-      "maxDuration": 60
+      "maxDuration": 300
     }
   },
   "rewrites": [

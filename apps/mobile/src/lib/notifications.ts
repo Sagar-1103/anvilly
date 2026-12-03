@@ -32,14 +32,12 @@ async function setupAndroidNotificationChannels(): Promise<void> {
     description: 'Notifications when an EAS build finishes or fails',
     importance: Notifications.AndroidImportance.HIGH,
     vibrationPattern: [0, 250, 250, 250],
-    sound: 'default',
   });
 
   await Notifications.setNotificationChannelAsync('agent', {
     name: 'AI Agent',
     description: 'Notifications when the AI agent finishes or needs your input',
     importance: Notifications.AndroidImportance.DEFAULT,
-    sound: 'default',
   });
 }
 

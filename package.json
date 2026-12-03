@@ -7,7 +7,7 @@
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
     "check-types": "turbo run check-types",
-    "postinstall": "bun --cwd packages/db build"
+    "postinstall": "bun -e \"process.exit(process.env.EAS_BUILD ? 0 : 1)\" || bun --cwd packages/db build"
   },
   "devDependencies": {
     "prettier": "^3.7.4",
