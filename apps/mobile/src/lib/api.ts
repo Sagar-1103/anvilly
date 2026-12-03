@@ -15,11 +15,13 @@ export const config = {
 interface RequestOptions extends RequestInit {
   endpoint: string;
   baseUrl?: string;
+  timeoutMs?: number;
 }
 
 export async function request<T = any>({
   endpoint,
   baseUrl = config.webUrl,
+  timeoutMs,
   ...options
 }: RequestOptions): Promise<{ data: T; status: number }> {
   const token = await secureStore.getToken();
@@ -34,11 +36,18 @@ export async function request<T = any>({
   }
 
   const url = `${baseUrl.replace(/\/$/, '')}/${endpoint.replace(/^\//, '')}`;
+  const isGet = !options.method || options.method.toUpperCase() === 'GET';
+  const effectiveTimeout = timeoutMs ?? (isGet ? 15_000 : 90_000);
+  const controller = !options.signal ? new AbortController() : null;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), effectiveTimeout)
+    : null;
 
   try {
     const res = await fetch(url, {
       ...options,
       headers,
+      signal: options.signal ?? controller?.signal,
     });
 
     const isJson = res.headers.get('content-type')?.includes('application/json');
@@ -55,8 +64,22 @@ export async function request<T = any>({
     return { data, status: res.status };
   } catch (err: any) {
     if (err instanceof ApiError) throw err;
-    throw new ApiError(err?.message || 'Network request failed', 0, null);
+    const message =
+      err?.name === 'AbortError'
+        ? 'Request timed out'
+        : err?.message || 'Network request failed';
+    throw new ApiError(message, 0, null);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
+
+export function isNetworkError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 0;
+}
+
+export function isNotFoundError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
 }
 
 export class ApiError extends Error {

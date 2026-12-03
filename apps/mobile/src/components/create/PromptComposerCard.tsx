@@ -36,6 +36,7 @@ export interface PromptComposerCardProps {
   onOpenModelModal: (view: 'picker' | 'vault' | 'add') => void;
   onSubmit: () => void;
   isCreating: boolean;
+  disabled?: boolean;
 }
 
 export function PromptComposerCard({
@@ -50,12 +51,13 @@ export function PromptComposerCard({
   onOpenModelModal,
   onSubmit,
   isCreating,
+  disabled = false,
 }: PromptComposerCardProps) {
   const { colors, isDark } = useTheme();
 
   const isWeb = template === 'bun_react_shadcn';
   const currentSuggestions = isWeb ? WEB_SUGGESTIONS : MOBILE_SUGGESTIONS;
-  const canSend = prompt.trim().length > 0 && !isCreating;
+  const canSend = prompt.trim().length > 0 && !isCreating && !disabled;
 
   const placeholderText = isWeb
     ? 'Build a modern developer portfolio with an interactive project showcase...'

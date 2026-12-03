@@ -1,14 +1,22 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Stack, router, useSegments } from 'expo-router';
 import { ActivityIndicator, View, StyleSheet, Image } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useAuthStore } from '../stores/auth-store';
 import { useThemeStore } from '../stores/theme-store';
+import { useProjectStore } from '../stores/project-store';
 import { useTheme } from '../hooks/use-theme';
 import { Colors } from '../constants/theme';
 import { useNotificationListeners } from '../hooks/use-notifications';
+import { useNetwork } from '../hooks/use-network';
+import { useAppState } from '../hooks/use-app-state';
+import { networkManager } from '../lib/network';
+import { offlineQueue } from '../lib/queue';
 import { NotificationBanner } from '../components/ui/NotificationBanner';
+import { OfflineBanner } from '../components/shared/OfflineBanner';
+
+const STALE_PROJECT_REFRESH_MS = 60 * 60 * 1000;
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -16,8 +24,46 @@ export default function RootLayout() {
   const { isAuthenticated, isLoading, hasCompletedOnboarding, hydrate } = useAuthStore();
   const segments = useSegments();
   const { colors } = useTheme();
+  const { isConnected } = useNetwork();
+  const prevConnectedRef = useRef(isConnected);
 
   useNotificationListeners();
+
+  useEffect(() => {
+    networkManager.start();
+    return () => {
+      networkManager.stop();
+    };
+  }, []);
+
+  useEffect(() => {
+    const wasOffline = !prevConnectedRef.current;
+    prevConnectedRef.current = isConnected;
+
+    if (wasOffline && isConnected && isAuthenticated && !isLoading) {
+      void offlineQueue.processQueue();
+      const { isStale, lastFetchedAt, fetchProjects } = useProjectStore.getState();
+      const isAged =
+        lastFetchedAt !== null &&
+        Date.now() - lastFetchedAt > STALE_PROJECT_REFRESH_MS;
+      if (isStale || isAged) {
+        void fetchProjects(true);
+      }
+    }
+  }, [isConnected, isAuthenticated, isLoading]);
+
+  useAppState(() => {
+    if (!isAuthenticated || isLoading || !networkManager.getIsOnline()) return;
+
+    void offlineQueue.processQueue();
+    const { isStale, lastFetchedAt, fetchProjects } = useProjectStore.getState();
+    const isAged =
+      lastFetchedAt !== null &&
+      Date.now() - lastFetchedAt > STALE_PROJECT_REFRESH_MS;
+    if (isStale || isAged) {
+      void fetchProjects(true);
+    }
+  });
 
   useEffect(() => {
     Promise.all([hydrate(), useThemeStore.getState().hydrateTheme()]).then(() => {
@@ -67,6 +113,7 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
+      <OfflineBanner />
       <Stack
         screenOptions={{
           headerShown: false,

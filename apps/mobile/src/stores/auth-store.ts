@@ -8,6 +8,10 @@ import {
 } from '../lib/oauth';
 import { useBuildStore } from './build-store';
 import { useNotificationStore } from './notification-store';
+import { useProjectStore } from './project-store';
+import { useChatStore } from './chat-store';
+import { offlineQueue } from '../lib/queue';
+import { clearUserCache } from '../lib/storage';
 import type { OAuthProvider } from '../components/auth/SocialAuthButtons';
 
 export interface User {
@@ -215,9 +219,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     await useNotificationStore.getState().unregisterDeviceToken();
     await Promise.all([secureStore.clearAll(), signOutGoogleNative()]);
+    offlineQueue.clear();
+    clearUserCache();
     useNotificationStore.getState().reset();
+    useProjectStore.getState().reset();
+    useChatStore.getState().reset();
     useBuildStore.setState({
       builds: [],
+      cachedProjectId: null,
+      isStale: false,
+      lastFetchedAt: null,
       expoToken: null,
       isLoadingBuilds: false,
       isTriggeringBuild: false,

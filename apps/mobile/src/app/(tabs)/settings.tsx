@@ -23,10 +23,13 @@ import {
   CheckCircle2,
   AlertCircle,
   Sparkles,
+  Trash2,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../stores/auth-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useBuildStore } from '../../stores/build-store';
+import { clearUserCache, mmkv } from '../../lib/storage';
+import { offlineQueue } from '../../lib/queue';
 import {
   useNotificationStore,
   type NotificationPreferences,
@@ -66,6 +69,7 @@ export default function SettingsScreen() {
   const [showExpoTokenModal, setShowExpoTokenModal] = useState(false);
   const [modalView, setModalView] = useState<'picker' | 'vault' | 'add'>('vault');
   const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
+  const [cacheStats, setCacheStats] = useState(() => mmkv.getStats());
 
   useFocusEffect(
     useCallback(() => {
@@ -73,6 +77,7 @@ export default function SettingsScreen() {
       fetchExpoToken();
       void refreshPermissionStatus();
       void loadPreferences();
+      setCacheStats(mmkv.getStats());
     }, [fetchCredentials, fetchExpoToken, loadPreferences, refreshPermissionStatus])
   );
 
@@ -427,6 +432,80 @@ export default function SettingsScreen() {
                 </React.Fragment>
               );
             })}
+          </View>
+        </View>
+
+        {/* Section: Storage & Cache */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
+            Storage & Cache
+          </Text>
+          <View
+            style={[
+              styles.groupedCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => {
+                triggerHaptic();
+                setAppAlert({
+                  kind: 'confirm',
+                  title: 'Clear Offline Cache',
+                  message:
+                    'Remove cached project lists, chat histories, and any queued offline prompts?',
+                  buttons: [
+                    { label: 'Cancel', variant: 'cancel', onPress: () => {} },
+                    {
+                      label: 'Clear Cache',
+                      variant: 'destructive',
+                      onPress: () => {
+                        offlineQueue.clear();
+                        clearUserCache();
+                        setCacheStats(mmkv.getStats());
+                      },
+                    },
+                  ],
+                });
+              }}
+              style={({ pressed }) => [
+                styles.itemRow,
+                pressed && { backgroundColor: colors.surfaceHover },
+              ]}
+            >
+              <View
+                style={[
+                  styles.iconSquare,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Trash2 size={17} color={colors.text} strokeWidth={1.8} />
+              </View>
+              <View style={styles.itemTextWrap}>
+                <Text style={[styles.itemTitle, { color: colors.text }]}>
+                  Clear Offline Cache
+                </Text>
+                <Text style={[styles.itemSubtitle, { color: colors.textMuted }]}>
+                  {cacheStats.keyCount === 0
+                    ? 'No cached data stored'
+                    : `${cacheStats.keyCount} cached entries · ${Math.max(
+                        1,
+                        Math.round(cacheStats.byteSize / 1024)
+                      )} KB`}
+                </Text>
+              </View>
+              <ChevronRight
+                size={16}
+                color={colors.textMuted}
+                strokeWidth={1.8}
+              />
+            </Pressable>
           </View>
         </View>
 

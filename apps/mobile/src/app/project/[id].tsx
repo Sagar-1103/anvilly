@@ -28,6 +28,7 @@ import { useProjectStore } from '../../stores/project-store';
 import { useChatStore } from '../../stores/chat-store';
 import { Radius, Spacing } from '../../constants/theme';
 import { useTheme } from '../../hooks/use-theme';
+import { useAppState } from '../../hooks/use-app-state';
 import { ChatView } from '../../components/chat/ChatView';
 import { PreviewContainer } from '../../components/preview/PreviewContainer';
 import { CodeContainer } from '../../components/code/CodeContainer';
@@ -46,6 +47,8 @@ export default function ProjectWorkspaceScreen() {
     projectDetails,
     isBusy,
     updateLocalProjectDetails,
+    markBackgrounded,
+    handleForegroundResume,
     abortStreaming,
   } = useChatStore();
   const { colors, isDark } = useTheme();
@@ -69,6 +72,17 @@ export default function ProjectWorkspaceScreen() {
       abortStreaming();
     };
   }, [id, loadProjectAndHistory, abortStreaming]);
+
+  useAppState(
+    () => {
+      if (id) {
+        void handleForegroundResume(id);
+      }
+    },
+    () => {
+      markBackgrounded();
+    }
+  );
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {

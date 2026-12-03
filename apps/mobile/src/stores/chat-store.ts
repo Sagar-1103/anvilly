@@ -1,6 +1,14 @@
+import { AppState } from 'react-native';
 import { create } from 'zustand';
-import { request, config } from '../lib/api';
+import { request, config, isNetworkError, isNotFoundError } from '../lib/api';
+import { networkManager } from '../lib/network';
+import { offlineQueue, registerQueueHandlers } from '../lib/queue';
 import { createSSEClient, type SSEClient } from '../lib/sse';
+import {
+  CACHE_KEYS,
+  invalidateProjectCache,
+  mmkv,
+} from '../lib/storage';
 import type {
   ChatMessage,
   QnAQuestion,
@@ -18,6 +26,13 @@ interface ProjectDetails {
   hasDevServerStarted?: boolean;
 }
 
+interface SendPromptOptions {
+  provider?: string;
+  credentialId?: string;
+  model?: string;
+  throwOnError?: boolean;
+}
+
 interface ChatState {
   currentProjectId: string | null;
   projectDetails: ProjectDetails | null;
@@ -27,23 +42,41 @@ interface ChatState {
   pendingQuestion: QnAQuestion | null;
   isBusy: boolean;
   isLoadingHistory: boolean;
+  isReconciling: boolean;
+  isStale: boolean;
+  lastFetchedAt: number | null;
+  wasBusyWhenBackgrounded: boolean;
   error: string | null;
   activeClient: SSEClient | null;
 
-  loadProjectAndHistory: (projectId: string) => Promise<void>;
-  sendPrompt: (
-    prompt: string,
-    options?: {
-      provider?: string;
-      credentialId?: string;
-      model?: string;
-    }
+  loadProjectAndHistory: (
+    projectId: string,
+    options?: { silent?: boolean }
   ) => Promise<void>;
+  sendPrompt: (prompt: string, options?: SendPromptOptions) => Promise<void>;
   answerQuestion: (questionId: string, answer: string) => Promise<void>;
   updateLocalProjectDetails: (details: Partial<ProjectDetails>) => void;
+  markBackgrounded: () => void;
+  handleForegroundResume: (projectId: string) => Promise<void>;
   abortStreaming: () => void;
   clearError: () => void;
   reset: () => void;
+}
+
+const STALE_AUTO_REFRESH_MS = 60 * 60 * 1000;
+
+function persistChatState(
+  projectId: string,
+  details: ProjectDetails | null,
+  messages: ChatMessage[]
+): number {
+  const now = Date.now();
+  if (details) {
+    mmkv.setObject(CACHE_KEYS.projectDetail(projectId), details);
+  }
+  mmkv.setObject(CACHE_KEYS.chatHistory(projectId), messages);
+  mmkv.setTimestamp(`chat:${projectId}`, now);
+  return now;
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
@@ -55,26 +88,67 @@ export const useChatStore = create<ChatState>((set, get) => ({
   pendingQuestion: null,
   isBusy: false,
   isLoadingHistory: false,
+  isReconciling: false,
+  isStale: false,
+  lastFetchedAt: null,
+  wasBusyWhenBackgrounded: false,
   error: null,
   activeClient: null,
 
-  loadProjectAndHistory: async (projectId: string) => {
-    // If switching projects, reset state
+  loadProjectAndHistory: async (projectId: string, options = {}) => {
+    const cachedDetails = mmkv.getObject<ProjectDetails>(
+      CACHE_KEYS.projectDetail(projectId)
+    );
+    const cachedMessages = mmkv.getObject<ChatMessage[]>(
+      CACHE_KEYS.chatHistory(projectId)
+    );
+    const cachedTs = mmkv.getTimestamp(`chat:${projectId}`);
+    const hasCached = Array.isArray(cachedMessages);
+
     if (get().currentProjectId !== projectId) {
       get().abortStreaming();
       set({
         currentProjectId: projectId,
-        projectDetails: null,
-        messages: [],
+        projectDetails: cachedDetails,
+        messages: cachedMessages || [],
         streamingText: '',
         activeToolCalls: [],
         pendingQuestion: null,
         isBusy: false,
+        isReconciling: false,
+        wasBusyWhenBackgrounded: false,
+        isStale: hasCached && !networkManager.getIsOnline(),
+        lastFetchedAt: cachedTs,
         error: null,
-        isLoadingHistory: true,
+        isLoadingHistory: !hasCached,
       });
-    } else {
-      set({ isLoadingHistory: true, error: null });
+    } else if (!options.silent) {
+      set({
+        isLoadingHistory: get().messages.length === 0 && !hasCached,
+        error: null,
+      });
+    }
+
+    if (!networkManager.getIsOnline()) {
+      if (hasCached || cachedDetails) {
+        set({
+          projectDetails: get().projectDetails ?? cachedDetails,
+          messages:
+            get().messages.length > 0 ? get().messages : cachedMessages || [],
+          isLoadingHistory: false,
+          isReconciling: false,
+          isStale: true,
+          lastFetchedAt: cachedTs,
+          error: null,
+        });
+      } else {
+        set({
+          isLoadingHistory: false,
+          isReconciling: false,
+          error: 'No internet connection',
+        });
+      }
+      return;
     }
 
     try {
@@ -96,6 +170,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         baseUrl: config.backendUrl,
         method: 'GET',
       });
+
+      if (get().currentProjectId !== projectId) return;
 
       if (data && data.data) {
         const payload = data.data;
@@ -154,24 +230,51 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
         );
 
+        const nextDetails: ProjectDetails = {
+          title: payload.title,
+          description: payload.description,
+          template: payload.template,
+          url: payload.url,
+          expoUrl: payload.expoUrl,
+          tunnelUrl: payload.tunnelUrl,
+          hasDevServerStarted: payload.hasDevServerStarted,
+        };
+        const fetchedAt = persistChatState(projectId, nextDetails, loadedMessages);
+
         set({
-          projectDetails: {
-            title: payload.title,
-            description: payload.description,
-            template: payload.template,
-            url: payload.url,
-            expoUrl: payload.expoUrl,
-            tunnelUrl: payload.tunnelUrl,
-            hasDevServerStarted: payload.hasDevServerStarted,
-          },
+          projectDetails: nextDetails,
           messages: loadedMessages,
           isLoadingHistory: false,
+          isReconciling: false,
+          wasBusyWhenBackgrounded: false,
+          isStale: false,
+          lastFetchedAt: fetchedAt,
           error: null,
         });
       }
     } catch (err: any) {
+      if (get().currentProjectId !== projectId) return;
+
+      if (isNotFoundError(err)) {
+        invalidateProjectCache(projectId);
+        offlineQueue.removeForProject(projectId);
+      } else if (isNetworkError(err) && hasCached) {
+        set({
+          projectDetails: get().projectDetails ?? cachedDetails,
+          messages:
+            get().messages.length > 0 ? get().messages : cachedMessages || [],
+          isLoadingHistory: false,
+          isReconciling: false,
+          isStale: true,
+          lastFetchedAt: cachedTs,
+          error: null,
+        });
+        return;
+      }
+
       set({
         isLoadingHistory: false,
+        isReconciling: false,
         error: err.message || 'Failed to load project history',
       });
     }
@@ -181,6 +284,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const { currentProjectId, isBusy } = get();
     const trimmed = prompt.trim();
     if (!currentProjectId || !trimmed || isBusy) return;
+
+    if (!networkManager.getIsOnline()) {
+      offlineQueue.enqueue({
+        projectId: currentProjectId,
+        prompt: trimmed,
+        provider: options.provider,
+        credentialId: options.credentialId,
+        model: options.model,
+      });
+      return;
+    }
+
+    const projectId = currentProjectId;
 
     // 1. Optimistic User Bubble
     const userMsg: ChatMessage = {
@@ -197,13 +313,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
       streamingText: '',
       activeToolCalls: [],
       pendingQuestion: null,
+      wasBusyWhenBackgrounded: false,
       error: null,
     }));
 
     // 2. Start SSE Stream
-    try {
-      const client = await createSSEClient({
-        url: `${config.backendUrl}/api/projects/${currentProjectId}`,
+    return new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const finishOk = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      const finishErr = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        if (options.throwOnError) {
+          reject(err);
+        } else {
+          resolve();
+        }
+      };
+
+      void createSSEClient({
+        url: `${config.backendUrl}/api/projects/${projectId}`,
         method: 'POST',
         body: {
           userPrompt: trimmed,
@@ -212,6 +345,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
           model: options.model,
         },
         onEvent: (event: string, eventData: any) => {
+          if (get().currentProjectId !== projectId) return;
+
           if (event === 'text') {
             const chunk =
               typeof eventData === 'string'
@@ -329,7 +464,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             });
           } else if (event === 'done') {
             // Commit in-flight items to permanent messages array
-            const { streamingText, activeToolCalls, messages } = get();
+            const { streamingText, activeToolCalls, messages, projectDetails } = get();
             const committed: ChatMessage[] = [...messages];
 
             // Commit completed tool calls (skip qna_tool, which lives in messages via `question` event)
@@ -357,35 +492,84 @@ export const useChatStore = create<ChatState>((set, get) => ({
               });
             }
 
+            const fetchedAt = persistChatState(projectId, projectDetails, committed);
+
             set({
               messages: committed,
               streamingText: '',
               activeToolCalls: [],
               isBusy: false,
+              wasBusyWhenBackgrounded: false,
+              isStale: false,
+              lastFetchedAt: fetchedAt,
               activeClient: null,
             });
           }
         },
-        onError: (err: Error) => {
-          set({
+        onError: (err: Error & { status?: number }) => {
+          const backgroundDrop =
+            AppState.currentState !== 'active' || get().wasBusyWhenBackgrounded;
+
+          // If backgrounded mid-stream, defer cleanly and reconcile on foreground resume
+          if (backgroundDrop && !options.throwOnError) {
+            set({
+              isBusy: false,
+              wasBusyWhenBackgrounded: true,
+              activeClient: null,
+            });
+            finishOk();
+            return;
+          }
+
+          // Roll back unsent optimistic bubble when queued dispatch retries on network/lock error
+          const shouldRollbackOptimistic =
+            Boolean(options.throwOnError) &&
+            !get().streamingText &&
+            get().activeToolCalls.length === 0;
+
+          set((state) => ({
+            messages: shouldRollbackOptimistic
+              ? state.messages.filter((m) => m.id !== userMsg.id)
+              : state.messages,
             isBusy: false,
-            error: err.message || 'Connection lost during streaming',
+            error: options.throwOnError
+              ? state.error
+              : err.message || 'Connection lost during streaming',
             activeClient: null,
-          });
+          }));
+          finishErr(err);
         },
         onDone: () => {
-          set({ isBusy: false, activeClient: null });
+          set({
+            isBusy: false,
+            wasBusyWhenBackgrounded: false,
+            activeClient: null,
+          });
+          finishOk();
         },
-      });
-
-      set({ activeClient: client });
-    } catch (err: any) {
-      set({
-        isBusy: false,
-        error: err.message || 'Failed to start agent stream',
-        activeClient: null,
-      });
-    }
+      })
+        .then((client) => {
+          if (get().currentProjectId === projectId) {
+            set({ activeClient: client });
+          } else {
+            client.abort();
+            finishOk();
+          }
+        })
+        .catch((err: any) => {
+          set((state) => ({
+            messages: options.throwOnError
+              ? state.messages.filter((m) => m.id !== userMsg.id)
+              : state.messages,
+            isBusy: false,
+            error: options.throwOnError
+              ? state.error
+              : err.message || 'Failed to start agent stream',
+            activeClient: null,
+          }));
+          finishErr(err instanceof Error ? err : new Error('Failed to start agent stream'));
+        });
+    });
   },
 
   answerQuestion: async (questionId: string, answer: string) => {
@@ -397,26 +581,36 @@ export const useChatStore = create<ChatState>((set, get) => ({
         body: JSON.stringify({ questionId, answer }),
       });
 
-      set((state) => ({
-        messages: state.messages.map((m) =>
+      set((state) => {
+        const updatedMessages = state.messages.map((m) =>
           m.id === `q-${questionId}` || m.questionData?.questionId === questionId
             ? {
                 ...m,
                 result: answer,
                 answered: true,
                 selectedAnswer: answer,
-                status: 'complete',
+                status: 'complete' as const,
                 questionData: m.questionData
                   ? { ...m.questionData, answered: true, selectedAnswer: answer }
                   : undefined,
               }
             : m
-        ),
-        pendingQuestion:
-          state.pendingQuestion?.questionId === questionId
-            ? null
-            : state.pendingQuestion,
-      }));
+        );
+        if (state.currentProjectId) {
+          persistChatState(
+            state.currentProjectId,
+            state.projectDetails,
+            updatedMessages
+          );
+        }
+        return {
+          messages: updatedMessages,
+          pendingQuestion:
+            state.pendingQuestion?.questionId === questionId
+              ? null
+              : state.pendingQuestion,
+        };
+      });
     } catch (err: any) {
       set({
         error: err.message || 'Failed to send answer',
@@ -425,11 +619,37 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   updateLocalProjectDetails: (details) => {
-    set((state) => ({
-      projectDetails: state.projectDetails
+    set((state) => {
+      const next = state.projectDetails
         ? { ...state.projectDetails, ...details }
-        : { ...details },
-    }));
+        : { ...details };
+      if (state.currentProjectId) {
+        mmkv.setObject(CACHE_KEYS.projectDetail(state.currentProjectId), next);
+      }
+      return { projectDetails: next };
+    });
+  },
+
+  markBackgrounded: () => {
+    if (get().isBusy) {
+      set({ wasBusyWhenBackgrounded: true });
+    }
+  },
+
+  handleForegroundResume: async (projectId: string) => {
+    const state = get();
+    if (state.currentProjectId !== projectId) return;
+
+    const isAged =
+      state.lastFetchedAt !== null &&
+      Date.now() - state.lastFetchedAt > STALE_AUTO_REFRESH_MS;
+
+    if (state.wasBusyWhenBackgrounded || state.isStale || isAged) {
+      if (state.wasBusyWhenBackgrounded) {
+        set({ isReconciling: true });
+      }
+      await get().loadProjectAndHistory(projectId, { silent: true });
+    }
   },
 
   abortStreaming: () => {
@@ -453,8 +673,35 @@ export const useChatStore = create<ChatState>((set, get) => ({
       pendingQuestion: null,
       isBusy: false,
       isLoadingHistory: false,
+      isReconciling: false,
+      isStale: false,
+      lastFetchedAt: null,
+      wasBusyWhenBackgrounded: false,
       error: null,
       activeClient: null,
     });
   },
 }));
+
+registerQueueHandlers({
+  dispatchIfActive: async (action) => {
+    const state = useChatStore.getState();
+    if (state.currentProjectId !== action.projectId || state.isBusy) {
+      return false;
+    }
+
+    await state.sendPrompt(action.prompt, {
+      provider: action.provider,
+      credentialId: action.credentialId,
+      model: action.model,
+      throwOnError: true,
+    });
+    return true;
+  },
+  onSettled: (projectId) => {
+    const state = useChatStore.getState();
+    if (state.currentProjectId === projectId && !state.isBusy) {
+      void state.loadProjectAndHistory(projectId, { silent: true });
+    }
+  },
+});

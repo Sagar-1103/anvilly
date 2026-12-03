@@ -1,11 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { useBuildStore } from '../stores/build-store';
+import { useNetwork } from './use-network';
+import { useAppState } from './use-app-state';
 
 const POLL_INTERVAL_MS = 10_000; // 10 seconds
 
 export function useBuilds(projectId: string) {
   const {
     builds,
+    isStale,
+    lastFetchedAt,
     isLoadingBuilds,
     isTriggeringBuild,
     cancelingBuildId,
@@ -24,6 +29,10 @@ export function useBuilds(projectId: string) {
     clearBuildError,
   } = useBuildStore();
 
+  const { isConnected } = useNetwork();
+  const [isForeground, setIsForeground] = useState(
+    () => AppState.currentState === 'active'
+  );
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopPolling = () => {
@@ -40,6 +49,19 @@ export function useBuilds(projectId: string) {
     }, POLL_INTERVAL_MS);
   };
 
+  useAppState(
+    () => {
+      setIsForeground(true);
+      if (projectId && isConnected) {
+        void fetchBuilds(projectId, true);
+      }
+    },
+    () => {
+      setIsForeground(false);
+      stopPolling();
+    }
+  );
+
   // Initial load
   useEffect(() => {
     if (!projectId) return;
@@ -52,23 +74,25 @@ export function useBuilds(projectId: string) {
     };
   }, [projectId]);
 
-  // Monitor active builds to start or stop polling dynamically
+  // Monitor active builds, foreground state, and connectivity before polling
   useEffect(() => {
     const hasActiveBuild = builds.some(
       (b) => b.status === 'QUEUED' || b.status === 'IN_PROGRESS'
     );
 
-    if (hasActiveBuild) {
+    if (hasActiveBuild && isForeground && isConnected) {
       if (!intervalRef.current) {
         startPolling();
       }
     } else {
       stopPolling();
     }
-  }, [builds]);
+  }, [builds, isForeground, isConnected, projectId]);
 
   return {
     builds,
+    isStale,
+    lastFetchedAt,
     isLoadingBuilds,
     isTriggeringBuild,
     cancelingBuildId,

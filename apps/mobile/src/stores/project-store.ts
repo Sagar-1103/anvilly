@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import { request, config } from '../lib/api';
+import { request, config, isNetworkError } from '../lib/api';
+import { networkManager } from '../lib/network';
+import { offlineQueue } from '../lib/queue';
+import {
+  CACHE_KEYS,
+  invalidateProjectCache,
+  mmkv,
+} from '../lib/storage';
 import type {
   Project,
   Template,
@@ -12,6 +19,8 @@ interface ProjectState {
   credentials: UserCredential[];
   isLoading: boolean;
   isRefreshing: boolean;
+  isStale: boolean;
+  lastFetchedAt: number | null;
   error: string | null;
   searchQuery: string;
   templateFilter: Template | 'all';
@@ -40,6 +49,14 @@ interface ProjectState {
   deleteProject: (id: string) => Promise<void>;
   setSearchQuery: (q: string) => void;
   setTemplateFilter: (f: Template | 'all') => void;
+  reset: () => void;
+}
+
+function persistProjects(projects: Project[]): number {
+  const now = Date.now();
+  mmkv.setObject(CACHE_KEYS.projects, projects);
+  mmkv.setTimestamp('projects', now);
+  return now;
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -47,6 +64,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   credentials: [],
   isLoading: false,
   isRefreshing: false,
+  isStale: false,
+  lastFetchedAt: null,
   error: null,
   searchQuery: '',
   templateFilter: 'all',
@@ -57,8 +76,41 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   setActiveModel: (m: string) => set({ activeModel: m }),
 
   fetchProjects: async (refresh = false) => {
+    const cached = mmkv.getObject<Project[]>(CACHE_KEYS.projects);
+    const cachedTs = mmkv.getTimestamp('projects');
+
+    if (get().projects.length === 0 && cached && cached.length > 0) {
+      set({
+        projects: cached,
+        isStale: !networkManager.getIsOnline(),
+        lastFetchedAt: cachedTs,
+      });
+    }
+
+    if (!networkManager.getIsOnline()) {
+      if (cached) {
+        set({
+          projects: cached,
+          isLoading: false,
+          isRefreshing: false,
+          isStale: true,
+          lastFetchedAt: cachedTs,
+          error: null,
+        });
+      } else {
+        set({
+          error: 'No internet connection',
+          isLoading: false,
+          isRefreshing: false,
+        });
+      }
+      return;
+    }
+
     set({
-      ...(refresh ? { isRefreshing: true } : { isLoading: get().projects.length === 0 }),
+      ...(refresh
+        ? { isRefreshing: true }
+        : { isLoading: get().projects.length === 0 && !cached }),
       error: null,
     });
 
@@ -69,13 +121,30 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         method: 'GET',
       });
 
+      const projects = data.projects || [];
+      const fetchedAt = persistProjects(projects);
+
       set({
-        projects: data.projects || [],
+        projects,
         isLoading: false,
         isRefreshing: false,
+        isStale: false,
+        lastFetchedAt: fetchedAt,
         error: null,
       });
     } catch (err: any) {
+      if (isNetworkError(err) && cached) {
+        set({
+          projects: cached,
+          isLoading: false,
+          isRefreshing: false,
+          isStale: true,
+          lastFetchedAt: cachedTs,
+          error: null,
+        });
+        return;
+      }
+
       set({
         error: err.message || 'Could not load projects',
         isLoading: false,
@@ -160,9 +229,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     });
 
     const newProject = data.project;
-    set((state) => ({
-      projects: [newProject, ...state.projects],
-    }));
+    set((state) => {
+      const next = [newProject, ...state.projects];
+      const fetchedAt = persistProjects(next);
+      return { projects: next, isStale: false, lastFetchedAt: fetchedAt };
+    });
 
     return newProject;
   },
@@ -175,9 +246,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       body: JSON.stringify({ title, description }),
     });
 
-    set((state) => ({
-      projects: state.projects.map((p) => (p.id === id ? data.project : p)),
-    }));
+    set((state) => {
+      const next = state.projects.map((p) => (p.id === id ? data.project : p));
+      persistProjects(next);
+      return { projects: next };
+    });
   },
 
   refreshProjectThumbnail: async (id: string) => {
@@ -196,18 +269,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
 
     const nextPreview = data.previewImage;
-    set((state) => ({
-      projects: state.projects.map((p) =>
+    set((state) => {
+      const next = state.projects.map((p) =>
         p.id === id ? { ...p, previewImage: nextPreview } : p
-      ),
-    }));
+      );
+      persistProjects(next);
+      return { projects: next };
+    });
 
     return nextPreview;
   },
 
   deleteProject: async (id: string) => {
     const previous = get().projects;
-    set({ projects: previous.filter((p) => p.id !== id) });
+    const filtered = previous.filter((p) => p.id !== id);
+    set({ projects: filtered });
 
     try {
       await request({
@@ -215,6 +291,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         baseUrl: config.backendUrl,
         method: 'DELETE',
       });
+      persistProjects(filtered);
+      invalidateProjectCache(id);
+      offlineQueue.removeForProject(id);
     } catch (err) {
       set({ projects: previous });
       throw err;
@@ -223,4 +302,16 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setTemplateFilter: (templateFilter) => set({ templateFilter }),
+  reset: () =>
+    set({
+      projects: [],
+      credentials: [],
+      isLoading: false,
+      isRefreshing: false,
+      isStale: false,
+      lastFetchedAt: null,
+      error: null,
+      searchQuery: '',
+      templateFilter: 'all',
+    }),
 }));

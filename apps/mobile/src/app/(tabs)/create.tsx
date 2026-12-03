@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useProjectStore } from '../../stores/project-store';
+import { useNetwork } from '../../hooks/use-network';
 import type { Project, Template, UserCredential } from '../../types/project';
 import { Radius, Spacing } from '../../constants/theme';
 import { useTheme } from '../../hooks/use-theme';
@@ -40,6 +41,7 @@ export default function CreateProjectScreen() {
     setActiveModel,
   } = useProjectStore();
   const { colors, isDark } = useTheme();
+  const { isConnected } = useNetwork();
 
   const [prompt, setPrompt] = useState('');
   const [template, setTemplate] = useState<Template>('bun_react_shadcn');
@@ -130,6 +132,10 @@ export default function CreateProjectScreen() {
 
   const handleCreate = async () => {
     if (!prompt.trim() || creating) return;
+    if (!isConnected) {
+      setError('Internet connection is required to create a new sandbox.');
+      return;
+    }
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
     if (!selectedCred) {
@@ -214,6 +220,7 @@ export default function CreateProjectScreen() {
             onOpenModelModal={handleOpenModal}
             onSubmit={handleCreate}
             isCreating={creating}
+            disabled={!isConnected}
           />
 
           {/* Dedicated "Your Projects" Section */}

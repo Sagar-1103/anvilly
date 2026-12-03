@@ -1,5 +1,7 @@
 import { create } from 'zustand';
-import { request, config } from '../lib/api';
+import { request, config, isNetworkError } from '../lib/api';
+import { networkManager } from '../lib/network';
+import { CACHE_KEYS, mmkv } from '../lib/storage';
 import type {
   BuildType,
   ProjectBuild,
@@ -8,6 +10,9 @@ import type {
 
 interface BuildState {
   builds: ProjectBuild[];
+  cachedProjectId: string | null;
+  isStale: boolean;
+  lastFetchedAt: number | null;
   isLoadingBuilds: boolean;
   isTriggeringBuild: boolean;
   cancelingBuildId: string | null;
@@ -36,6 +41,9 @@ interface BuildState {
 
 export const useBuildStore = create<BuildState>((set, get) => ({
   builds: [],
+  cachedProjectId: null,
+  isStale: false,
+  lastFetchedAt: null,
   isLoadingBuilds: false,
   isTriggeringBuild: false,
   cancelingBuildId: null,
@@ -141,9 +149,42 @@ export const useBuildStore = create<BuildState>((set, get) => ({
   },
 
   fetchBuilds: async (projectId: string, isSilent = false) => {
-    if (!isSilent) {
-      set({ isLoadingBuilds: true, buildError: null });
+    const cacheKey = CACHE_KEYS.builds(projectId);
+    const cached = mmkv.getObject<ProjectBuild[]>(cacheKey);
+    const cachedTs = mmkv.getTimestamp(`builds:${projectId}`);
+
+    if (!isSilent && get().cachedProjectId !== projectId) {
+      set({
+        builds: cached || [],
+        cachedProjectId: projectId,
+        isStale: Boolean(cached) && !networkManager.getIsOnline(),
+        lastFetchedAt: cachedTs,
+        isLoadingBuilds: !cached,
+        buildError: null,
+      });
+    } else if (!isSilent) {
+      set({ isLoadingBuilds: get().builds.length === 0 && !cached, buildError: null });
     }
+
+    if (!networkManager.getIsOnline()) {
+      if (cached) {
+        set({
+          builds: cached,
+          cachedProjectId: projectId,
+          isStale: true,
+          lastFetchedAt: cachedTs,
+          isLoadingBuilds: false,
+          buildError: null,
+        });
+      } else {
+        set({
+          isLoadingBuilds: false,
+          buildError: 'No internet connection',
+        });
+      }
+      return;
+    }
+
     try {
       const { data } = await request<{
         success: boolean;
@@ -157,7 +198,18 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       });
 
       if (data.success) {
-        set({ builds: data.builds || [], isLoadingBuilds: false });
+        const builds = data.builds || [];
+        const now = Date.now();
+        mmkv.setObject(cacheKey, builds);
+        mmkv.setTimestamp(`builds:${projectId}`, now);
+        set({
+          builds,
+          cachedProjectId: projectId,
+          isStale: false,
+          lastFetchedAt: now,
+          isLoadingBuilds: false,
+          buildError: null,
+        });
       } else {
         set({
           isLoadingBuilds: false,
@@ -165,6 +217,18 @@ export const useBuildStore = create<BuildState>((set, get) => ({
         });
       }
     } catch (err: any) {
+      if (isNetworkError(err) && cached) {
+        set({
+          builds: cached,
+          cachedProjectId: projectId,
+          isStale: true,
+          lastFetchedAt: cachedTs,
+          isLoadingBuilds: false,
+          buildError: null,
+        });
+        return;
+      }
+
       set({
         isLoadingBuilds: false,
         buildError: err?.message || 'Network error fetching project builds',

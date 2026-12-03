@@ -21,6 +21,7 @@ import { useBuilds } from '../../../hooks/use-builds';
 import { BuildTrigger } from '../../../components/builds/BuildTrigger';
 import { BuildList } from '../../../components/builds/BuildList';
 import { ExpoTokenSetupModal } from '../../../components/builds/ExpoTokenSetupModal';
+import { StaleIndicator } from '../../../components/shared/StaleIndicator';
 
 export default function ProjectBuildsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -36,6 +37,8 @@ export default function ProjectBuildsScreen() {
   const { colors, isDark } = useTheme();
   const {
     builds,
+    isStale,
+    lastFetchedAt,
     isLoadingBuilds,
     isTriggeringBuild,
     cancelingBuildId,
@@ -157,6 +160,12 @@ export default function ProjectBuildsScreen() {
             </View>
           </View>
         )}
+
+        <StaleIndicator
+          lastFetchedAt={lastFetchedAt}
+          isStale={isStale}
+          onRefresh={handleRefresh}
+        />
 
         <BuildTrigger
           expoToken={expoToken}

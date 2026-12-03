@@ -9,10 +9,12 @@ import {
   ActivityIndicator,
   Pressable,
 } from 'react-native';
-import { AlertCircle, X, Sparkles } from 'lucide-react-native';
+import { AlertCircle, Clock, X, Sparkles } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 import { useChatStore } from '../../stores/chat-store';
 import { useProjectStore } from '../../stores/project-store';
+import { offlineQueue, useOfflineQueueStore } from '../../lib/queue';
 import { Radius, Spacing } from '../../constants/theme';
 import { MessageBubble } from './MessageBubble';
 import { QnACard } from './QnACard';
@@ -20,6 +22,7 @@ import { ActionGroupCard, type GroupedActionItem } from './ActionGroupCard';
 import { AgentThinking } from './AgentThinking';
 import { ChatInput } from './ChatInput';
 import { ModelVaultModal } from '../modals/ModelVaultModal';
+import { StaleIndicator } from '../shared/StaleIndicator';
 import type { ChatMessage } from '../../types/chat';
 
 type TimelineItem =
@@ -31,18 +34,34 @@ export function ChatView() {
   const listRef = useRef<FlatList<TimelineItem>>(null);
 
   const {
+    currentProjectId,
     messages,
     streamingText,
     activeToolCalls,
     pendingQuestion,
     isBusy,
     isLoadingHistory,
+    isReconciling,
+    isStale,
+    lastFetchedAt,
     error,
+    loadProjectAndHistory,
     sendPrompt,
     answerQuestion,
     abortStreaming,
     clearError,
   } = useChatStore();
+
+  const { isConnected } = useNetwork();
+  const queueItems = useOfflineQueueStore((s) => s.items);
+  const activeQueueActionId = useOfflineQueueStore((s) => s.activeActionId);
+  const projectQueuedItems = useMemo(
+    () =>
+      queueItems.filter(
+        (q) => q.projectId === currentProjectId && q.id !== activeQueueActionId
+      ),
+    [queueItems, currentProjectId, activeQueueActionId]
+  );
 
   const {
     credentials,
@@ -193,6 +212,35 @@ export function ChatView() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        ListHeaderComponent={
+          <>
+            <StaleIndicator
+              lastFetchedAt={lastFetchedAt}
+              isStale={isStale}
+              onRefresh={() => {
+                if (currentProjectId) {
+                  void loadProjectAndHistory(currentProjectId);
+                }
+              }}
+            />
+            {isReconciling ? (
+              <View
+                style={[
+                  styles.syncPill,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+                <Text style={[styles.syncText, { color: colors.textSecondary }]}>
+                  Syncing latest AI response...
+                </Text>
+              </View>
+            ) : null}
+          </>
+        }
         renderItem={({ item }) => {
           if (item.kind === 'action-group') {
             return <ActionGroupCard actions={item.actions} />;
@@ -282,6 +330,43 @@ export function ChatView() {
             !pendingQuestion ? (
               <AgentThinking />
             ) : null}
+
+            {/* Offline queued prompts for this project */}
+            {projectQueuedItems.map((q) => (
+              <View
+                key={q.id}
+                style={[
+                  styles.queuedBubble,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.queuedText, { color: colors.text }]}>
+                  {q.prompt}
+                </Text>
+                <View style={styles.queuedMetaRow}>
+                  <View style={styles.queuedBadge}>
+                    <Clock size={11.5} color={colors.accentAmber} strokeWidth={2} />
+                    <Text
+                      style={[
+                        styles.queuedBadgeText,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      Queued · Waiting for network
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => offlineQueue.dequeue(q.id)}
+                    hitSlop={8}
+                  >
+                    <X size={13} color={colors.textMuted} />
+                  </Pressable>
+                </View>
+              </View>
+            ))}
           </View>
         }
         ListEmptyComponent={
@@ -312,6 +397,7 @@ export function ChatView() {
         onSend={handleSend}
         onStop={abortStreaming}
         isBusy={isBusy}
+        isOffline={!isConnected}
         selectedCred={selectedCred}
         activeModel={activeModel}
         onOpenModelModal={() => {
@@ -399,5 +485,49 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 260,
     lineHeight: 19,
+  },
+  syncPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    marginBottom: Spacing.sm,
+  },
+  syncText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  queuedBubble: {
+    alignSelf: 'flex-end',
+    maxWidth: '85%',
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    marginTop: 8,
+    opacity: 0.88,
+  },
+  queuedText: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  queuedMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+    gap: 10,
+  },
+  queuedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  queuedBadgeText: {
+    fontSize: 11,
+    fontWeight: '500',
   },
 });

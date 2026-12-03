@@ -18,6 +18,7 @@ interface ChatInputProps {
   onSend: (prompt: string) => void;
   onStop?: () => void;
   isBusy: boolean;
+  isOffline?: boolean;
   disabled?: boolean;
   selectedCred?: UserCredential | null;
   activeModel?: string;
@@ -28,6 +29,7 @@ export function ChatInput({
   onSend,
   onStop,
   isBusy,
+  isOffline = false,
   disabled = false,
   selectedCred,
   activeModel,
@@ -92,7 +94,9 @@ export function ChatInput({
           placeholder={
             isBusy
               ? 'Agent is working...'
-              : 'Describe what to build or change...'
+              : isOffline
+                ? 'Offline · Prompt will queue until reconnected...'
+                : 'Describe what to build or change...'
           }
           placeholderTextColor={colors.textMuted}
           multiline

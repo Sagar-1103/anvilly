@@ -100,18 +100,24 @@ export async function createSSEClient(
         const parsed = JSON.parse(xhr.responseText);
         if (parsed.message) errMsg = parsed.message;
       } catch {}
-      options.onError(new Error(errMsg));
+      const err = new Error(errMsg) as Error & { status?: number };
+      err.status = xhr.status;
+      options.onError(err);
     }
   };
 
   xhr.onerror = () => {
     if (aborted) return;
-    options.onError(new Error('Network error during SSE streaming'));
+    const err = new Error('Network error during SSE streaming') as Error & { status?: number };
+    err.status = 0;
+    options.onError(err);
   };
 
   xhr.ontimeout = () => {
     if (aborted) return;
-    options.onError(new Error('SSE connection timed out'));
+    const err = new Error('SSE connection timed out') as Error & { status?: number };
+    err.status = 0;
+    options.onError(err);
   };
 
   const payload =

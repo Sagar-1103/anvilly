@@ -20,6 +20,7 @@ import { ProjectEditModal } from '../../components/projects/ProjectEditModal';
 import { DeleteConfirmModal } from '../../components/projects/DeleteConfirmModal';
 import { ProjectActionSheet } from '../../components/projects/ProjectActionSheet';
 import { AppAlert, type AppAlertConfig } from '../../components/ui/AppAlert';
+import { StaleIndicator } from '../../components/shared/StaleIndicator';
 import { Button } from '../../components/ui/button';
 import type { Project, Template } from '../../types/project';
 import { Radius, Spacing, Typography } from '../../constants/theme';
@@ -36,6 +37,8 @@ export default function ProjectsDashboardScreen() {
     projects,
     isLoading,
     isRefreshing,
+    isStale,
+    lastFetchedAt,
     error,
     searchQuery,
     templateFilter,
@@ -264,6 +267,13 @@ export default function ProjectsDashboardScreen() {
               refreshing={isRefreshing}
               onRefresh={() => fetchProjects(true)}
               tintColor={colors.primary}
+            />
+          }
+          ListHeaderComponent={
+            <StaleIndicator
+              lastFetchedAt={lastFetchedAt}
+              isStale={isStale}
+              onRefresh={() => fetchProjects(true)}
             />
           }
           renderItem={({ item }) => (
