@@ -1,10 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Pressable,
-  Share,
   Platform,
   ActivityIndicator,
   Alert,
@@ -20,14 +19,17 @@ import {
   Pencil,
   Share2,
   Check,
+  Wifi,
+  WifiOff,
 } from 'lucide-react-native';
-import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
-import { request, config } from '../../lib/api';
+import { shareWebProject } from '../../lib/share';
+import { useOfflineQueueStore } from '../../lib/queue';
 import { useProjectStore } from '../../stores/project-store';
 import { useChatStore } from '../../stores/chat-store';
 import { Radius, Spacing } from '../../constants/theme';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 import { useAppState } from '../../hooks/use-app-state';
 import { ChatView } from '../../components/chat/ChatView';
 import { PreviewContainer } from '../../components/preview/PreviewContainer';
@@ -45,24 +47,54 @@ export default function ProjectWorkspaceScreen() {
   const {
     loadProjectAndHistory,
     projectDetails,
+    messages,
     isBusy,
+    isReconciling,
+    isStale,
+    error: chatError,
     updateLocalProjectDetails,
     markBackgrounded,
     handleForegroundResume,
     abortStreaming,
   } = useChatStore();
   const { colors, isDark } = useTheme();
+  const { isConnected } = useNetwork();
+  const queueItems = useOfflineQueueStore((s) => s.items);
+  const activeQueueActionId = useOfflineQueueStore((s) => s.activeActionId);
 
   const [activeTab, setActiveTab] = useState<ProjectTab>('chat');
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [showShareSheet, setShowShareSheet] = useState(false);
   const [copiedWebUrl, setCopiedWebUrl] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
+  const [showReconnected, setShowReconnected] = useState(false);
+  const wasOfflineRef = useRef(!isConnected);
 
   const title = projectDetails?.title || project?.title || 'Project workspace';
   const description = projectDetails?.description ?? project?.description ?? '';
   const template = projectDetails?.template || project?.template;
   const isMobile = template === 'node_react_native_expo';
+
+  const queuedCount = useMemo(
+    () =>
+      queueItems.filter((q) => q.type === 'send_prompt' && q.projectId === id)
+        .length,
+    [queueItems, id]
+  );
+
+  const isSendingQueued = useMemo(
+    () =>
+      Boolean(
+        activeQueueActionId &&
+          queueItems.some(
+            (q) =>
+              q.id === activeQueueActionId &&
+              q.type === 'send_prompt' &&
+              q.projectId === id
+          )
+      ),
+    [activeQueueActionId, queueItems, id]
+  );
 
   useEffect(() => {
     if (id) {
@@ -72,6 +104,36 @@ export default function ProjectWorkspaceScreen() {
       abortStreaming();
     };
   }, [id, loadProjectAndHistory, abortStreaming]);
+
+  useEffect(() => {
+    if (!isConnected) {
+      wasOfflineRef.current = true;
+      setShowReconnected(false);
+      return;
+    }
+
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      setShowReconnected(true);
+
+      if (id && (isStale || chatError || messages.length === 0) && !isBusy) {
+        void loadProjectAndHistory(id, { silent: true });
+      }
+
+      const timer = setTimeout(() => {
+        setShowReconnected(false);
+      }, 1600);
+      return () => clearTimeout(timer);
+    }
+  }, [
+    isConnected,
+    id,
+    isStale,
+    chatError,
+    messages.length,
+    isBusy,
+    loadProjectAndHistory,
+  ]);
 
   useAppState(
     () => {
@@ -127,56 +189,28 @@ export default function ProjectWorkspaceScreen() {
 
     setIsSharing(true);
     try {
-      let rawUrl = projectDetails?.url || project?.tunnelUrl || null;
+      const res = await shareWebProject({
+        projectId: id,
+        title,
+        initialUrl:
+          projectDetails?.url || projectDetails?.tunnelUrl || project?.tunnelUrl,
+        onUrlResolved: updateLocalProjectDetails,
+      });
 
-      if (!rawUrl) {
-        try {
-          const { data } = await request<{
-            success: boolean;
-            url?: string;
-            expoUrl?: string;
-            tunnelUrl?: string;
-          }>({
-            endpoint: `/api/projects/ping/${id}`,
-            baseUrl: config.backendUrl,
-            method: 'GET',
-          });
-          if (data?.url) {
-            rawUrl = data.url;
-            updateLocalProjectDetails({
-              url: data.url,
-              ...(data.tunnelUrl ? { tunnelUrl: data.tunnelUrl } : {}),
-              ...(data.expoUrl ? { expoUrl: data.expoUrl } : {}),
-            });
-          }
-        } catch {}
-      }
-
-      if (!rawUrl) {
+      if (res.status === 'copied') {
+        setCopiedWebUrl(true);
+        setTimeout(() => setCopiedWebUrl(false), 2000);
+      } else if (res.status === 'offline') {
+        Alert.alert(
+          'No Cached Link',
+          'Connect to the internet once to wake and share this web app.'
+        );
+      } else if (res.status === 'not_ready') {
         Alert.alert(
           'Preview Not Ready',
           'The dev server is not running yet. Open the Preview tab to start it first.'
         );
-        return;
       }
-
-      const safeUrl =
-        rawUrl.startsWith('http://') && rawUrl.includes('.e2b.app')
-          ? rawUrl.replace(/^http:\/\//i, 'https://')
-          : rawUrl;
-
-      if (Platform.OS === 'web') {
-        await Clipboard.setStringAsync(safeUrl);
-        setCopiedWebUrl(true);
-        setTimeout(() => setCopiedWebUrl(false), 2000);
-        return;
-      }
-
-      await Share.share(
-        Platform.OS === 'ios'
-          ? { title: title || 'Anvilly Web App', url: safeUrl }
-          : { title: title || 'Anvilly Web App', message: safeUrl }
-      );
     } catch {
       // Dismissed or share cancelled
     } finally {
@@ -223,9 +257,55 @@ export default function ProjectWorkspaceScreen() {
           >
             {title}
           </Text>
-          <Text style={[styles.badge, { color: colors.textSecondary }]}>
-            {isMobile ? 'Expo Mobile' : 'Web App'}
-          </Text>
+          <View style={styles.headerMetaRow}>
+            <Text style={[styles.badge, { color: colors.textSecondary }]}>
+              {isMobile ? 'Expo Mobile' : 'Web App'}
+            </Text>
+
+            {!isConnected ? (
+              <View style={styles.metaStatusWrap}>
+                <Text style={[styles.metaDot, { color: colors.textMuted }]}>
+                  ·
+                </Text>
+                <WifiOff
+                  size={10.5}
+                  color={colors.accentAmber}
+                  strokeWidth={2.2}
+                />
+                <Text
+                  style={[styles.metaStatusText, { color: colors.accentAmber }]}
+                  numberOfLines={1}
+                >
+                  {queuedCount > 0 ? `Offline · ${queuedCount} queued` : 'Offline'}
+                </Text>
+              </View>
+            ) : isSendingQueued || isReconciling ? (
+              <View style={styles.metaStatusWrap}>
+                <Text style={[styles.metaDot, { color: colors.textMuted }]}>
+                  ·
+                </Text>
+                <Text
+                  style={[styles.metaStatusText, { color: colors.accentBlue }]}
+                  numberOfLines={1}
+                >
+                  {isSendingQueued ? 'Sending queued...' : 'Syncing...'}
+                </Text>
+              </View>
+            ) : showReconnected ? (
+              <View style={styles.metaStatusWrap}>
+                <Text style={[styles.metaDot, { color: colors.textMuted }]}>
+                  ·
+                </Text>
+                <Wifi size={10.5} color={colors.success} strokeWidth={2.2} />
+                <Text
+                  style={[styles.metaStatusText, { color: colors.success }]}
+                  numberOfLines={1}
+                >
+                  Back online
+                </Text>
+              </View>
+            ) : null}
+          </View>
         </View>
 
         {/* Right Grouped Header Action Pill */}
@@ -240,15 +320,23 @@ export default function ProjectWorkspaceScreen() {
         >
           <Pressable
             onPress={handleOpenEdit}
+            disabled={!isConnected}
             hitSlop={6}
             style={({ pressed }) => [
               styles.pillBtn,
-              pressed && { opacity: 0.65 },
+              !isConnected && { opacity: 0.35 },
+              pressed && isConnected && { opacity: 0.65 },
             ]}
           >
             <Pencil
               size={13.5}
-              color={isDark ? '#C4B5FD' : '#6D28D9'}
+              color={
+                !isConnected
+                  ? colors.textMuted
+                  : isDark
+                    ? '#C4B5FD'
+                    : '#6D28D9'
+              }
               strokeWidth={1.9}
             />
           </Pressable>
@@ -437,6 +525,7 @@ export default function ProjectWorkspaceScreen() {
       {/* Edit Project Modal */}
       <ProjectEditModal
         project={editingProject}
+        isOffline={!isConnected}
         onClose={() => setEditingProject(null)}
         onSave={async (projectId, newTitle, newDesc) => {
           await updateProjectMetadata(projectId, newTitle, newDesc);
@@ -493,10 +582,31 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.3,
   },
+  headerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 1,
+    minHeight: 15,
+  },
   badge: {
     fontSize: 11,
     fontWeight: '500',
-    marginTop: 1,
+  },
+  metaStatusWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
+  metaDot: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  metaStatusText: {
+    fontSize: 11,
+    fontWeight: '600',
+    flexShrink: 1,
   },
   headerPill: {
     flexDirection: 'row',

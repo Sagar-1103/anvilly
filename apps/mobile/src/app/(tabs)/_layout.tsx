@@ -1,6 +1,5 @@
 import React from 'react';
 import { Tabs } from 'expo-router';
-import { Platform } from 'react-native';
 import { Folder, PlusSquare, User } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 
@@ -15,9 +14,6 @@ export default function TabLayout() {
           backgroundColor: isDark ? colors.background : colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 84 : 64,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 10,
-          paddingTop: 8,
         },
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.textMuted,

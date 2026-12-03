@@ -34,6 +34,7 @@ export function useBuilds(projectId: string) {
     () => AppState.currentState === 'active'
   );
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const wasOfflineRef = useRef(!isConnected);
 
   const stopPolling = () => {
     if (intervalRef.current) {
@@ -73,6 +74,19 @@ export function useBuilds(projectId: string) {
       stopPolling();
     };
   }, [projectId]);
+
+  // Reload builds and token when returning online
+  useEffect(() => {
+    if (!isConnected) {
+      wasOfflineRef.current = true;
+      return;
+    }
+    if (wasOfflineRef.current && projectId) {
+      wasOfflineRef.current = false;
+      void fetchExpoToken();
+      void fetchBuilds(projectId, true);
+    }
+  }, [isConnected, projectId, fetchExpoToken, fetchBuilds]);
 
   // Monitor active builds, foreground state, and connectivity before polling
   useEffect(() => {

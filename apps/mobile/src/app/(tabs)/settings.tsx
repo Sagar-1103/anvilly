@@ -35,6 +35,7 @@ import {
   type NotificationPreferences,
 } from '../../stores/notification-store';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 import { Radius, Spacing } from '../../constants/theme';
 import type { ThemeMode } from '../../stores/theme-store';
 import { AppAlert } from '../../components/ui/AppAlert';
@@ -64,6 +65,8 @@ export default function SettingsScreen() {
   } = useNotificationStore();
 
   const { colors, isDark, themeMode, setThemeMode } = useTheme();
+  const { isConnected } = useNetwork();
+  const isOffline = !isConnected;
 
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [showExpoTokenModal, setShowExpoTokenModal] = useState(false);
@@ -158,10 +161,15 @@ export default function SettingsScreen() {
           >
             {/* API Key Vault Row */}
             <Pressable
+              disabled={isOffline && credentials.length === 0}
               onPress={() => handleOpenKeysModal('picker')}
               style={({ pressed }) => [
                 styles.itemRow,
-                pressed && { backgroundColor: colors.surfaceHover },
+                isOffline && credentials.length === 0 && { opacity: 0.5 },
+                pressed &&
+                  !(isOffline && credentials.length === 0) && {
+                    backgroundColor: colors.surfaceHover,
+                  },
               ]}
             >
               <View
@@ -176,10 +184,16 @@ export default function SettingsScreen() {
                 <Key size={17} color={colors.text} strokeWidth={1.8} />
               </View>
               <View style={styles.itemTextWrap}>
-                <Text style={[styles.itemTitle, { color: colors.text }]}>
+                <Text
+                  style={[styles.itemTitle, { color: colors.text }]}
+                  numberOfLines={1}
+                >
                   AI Model & API Keys
                 </Text>
-                <Text style={[styles.itemSubtitle, { color: colors.textMuted }]}>
+                <Text
+                  style={[styles.itemSubtitle, { color: colors.textMuted }]}
+                  numberOfLines={1}
+                >
                   {credentials.length > 0
                     ? `${getProviderDisplayName(activeProvider)} · ${activeModel}`
                     : 'OpenAI, DeepSeek, OpenRouter'}
@@ -188,7 +202,9 @@ export default function SettingsScreen() {
               <View style={styles.itemRight}>
                 <Text style={[styles.itemValue, { color: colors.textSecondary }]}>
                   {credentials.length > 0
-                    ? `${credentials.length} configured`
+                    ? `${credentials.length} ${credentials.length === 1 ? 'key' : 'keys'}`
+                    : isOffline
+                    ? 'Offline'
                     : 'Set up'}
                 </Text>
                 <ChevronRight
@@ -203,13 +219,19 @@ export default function SettingsScreen() {
 
             {/* Expo Access Token Row */}
             <Pressable
+              disabled={isOffline && !expoToken}
               onPress={() => {
+                if (isOffline && !expoToken) return;
                 triggerHaptic();
                 setShowExpoTokenModal(true);
               }}
               style={({ pressed }) => [
                 styles.itemRow,
-                pressed && { backgroundColor: colors.surfaceHover },
+                isOffline && !expoToken && { opacity: 0.5 },
+                pressed &&
+                  !(isOffline && !expoToken) && {
+                    backgroundColor: colors.surfaceHover,
+                  },
               ]}
             >
               <View
@@ -224,10 +246,16 @@ export default function SettingsScreen() {
                 <Rocket size={17} color={colors.text} strokeWidth={1.8} />
               </View>
               <View style={styles.itemTextWrap}>
-                <Text style={[styles.itemTitle, { color: colors.text }]}>
+                <Text
+                  style={[styles.itemTitle, { color: colors.text }]}
+                  numberOfLines={1}
+                >
                   Expo Access Token
                 </Text>
-                <Text style={[styles.itemSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+                <Text
+                  style={[styles.itemSubtitle, { color: colors.textMuted }]}
+                  numberOfLines={1}
+                >
                   {expoToken
                     ? (expoToken.username
                         ? `@${expoToken.username} · ${expoToken.tokenPreview}`
@@ -237,7 +265,7 @@ export default function SettingsScreen() {
               </View>
               <View style={styles.itemRight}>
                 <Text style={[styles.itemValue, { color: colors.textSecondary }]}>
-                  {expoToken ? 'Connected' : 'Set up'}
+                  {expoToken ? 'Connected' : isOffline ? 'Offline' : 'Set up'}
                 </Text>
                 <ChevronRight
                   size={16}
@@ -421,11 +449,11 @@ export default function SettingsScreen() {
                         void updatePreference(item.key, val);
                       }}
                       trackColor={{
-                        false: colors.surfaceElevated,
-                        true: colors.primary,
+                        false: isDark ? '#27272E' : '#D4D4D8',
+                        true: isDark ? '#52525B' : '#18181B',
                       }}
                       thumbColor={
-                        enabled ? colors.primaryText : colors.textSecondary
+                        enabled ? '#FFFFFF' : isDark ? '#A1A1AA' : '#FFFFFF'
                       }
                     />
                   </View>
@@ -633,6 +661,8 @@ const styles = StyleSheet.create({
   },
   itemTextWrap: {
     flex: 1,
+    minWidth: 0,
+    marginRight: 10,
   },
   itemTitle: {
     fontSize: 15,
@@ -646,6 +676,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexShrink: 0,
   },
   itemValue: {
     fontSize: 13,

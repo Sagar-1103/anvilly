@@ -13,18 +13,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
-import { Search, X, Folder, Plus } from 'lucide-react-native';
+import { Search, X, Folder, Plus, CloudUpload, Globe, Smartphone } from 'lucide-react-native';
 import { useProjectStore } from '../../stores/project-store';
+import { offlineQueue, useOfflineQueueStore } from '../../lib/queue';
 import { ProjectCard } from '../../components/projects/ProjectCard';
 import { ProjectEditModal } from '../../components/projects/ProjectEditModal';
 import { DeleteConfirmModal } from '../../components/projects/DeleteConfirmModal';
 import { ProjectActionSheet } from '../../components/projects/ProjectActionSheet';
+import { ProjectShareSheet } from '../../components/projects/ProjectShareSheet';
+import { useProjectShare } from '../../hooks/use-project-share';
 import { AppAlert, type AppAlertConfig } from '../../components/ui/AppAlert';
-import { StaleIndicator } from '../../components/shared/StaleIndicator';
 import { Button } from '../../components/ui/button';
 import type { Project, Template } from '../../types/project';
 import { Radius, Spacing, Typography } from '../../constants/theme';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 
 const FILTERS: Array<{ label: string; value: Template | 'all' }> = [
   { label: 'All', value: 'all' },
@@ -37,8 +40,6 @@ export default function ProjectsDashboardScreen() {
     projects,
     isLoading,
     isRefreshing,
-    isStale,
-    lastFetchedAt,
     error,
     searchQuery,
     templateFilter,
@@ -56,6 +57,8 @@ export default function ProjectsDashboardScreen() {
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [refreshingProjectId, setRefreshingProjectId] = useState<string | null>(null);
   const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
+  const { shareProject, closeShareSheet, handleShareProject } =
+    useProjectShare(setAppAlert);
 
   const handleRefreshThumbnail = async (target: Project) => {
     if (refreshingProjectId) return;
@@ -75,10 +78,28 @@ export default function ProjectsDashboardScreen() {
   };
 
   const { colors, isDark } = useTheme();
+  const { isConnected } = useNetwork();
+  const queueItems = useOfflineQueueStore((s) => s.items);
+  const activeActionId = useOfflineQueueStore((s) => s.activeActionId);
 
   useEffect(() => {
     fetchProjects();
   }, [fetchProjects]);
+
+  const filteredQueuedCreations = useMemo(() => {
+    return queueItems.filter((item) => {
+      if (item.type !== 'create_project') return false;
+      if (templateFilter !== 'all' && item.template !== templateFilter) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        return item.prompt
+          .toLowerCase()
+          .includes(searchQuery.trim().toLowerCase());
+      }
+      return true;
+    });
+  }, [queueItems, templateFilter, searchQuery]);
 
   const filteredProjects = useMemo(() => {
     return projects.filter((p) => {
@@ -270,11 +291,98 @@ export default function ProjectsDashboardScreen() {
             />
           }
           ListHeaderComponent={
-            <StaleIndicator
-              lastFetchedAt={lastFetchedAt}
-              isStale={isStale}
-              onRefresh={() => fetchProjects(true)}
-            />
+            filteredQueuedCreations.length > 0 ? (
+              <View style={styles.queuedHeaderList}>
+                {filteredQueuedCreations.map((q) => {
+                  if (q.type !== 'create_project') return null;
+                  const isMobileProj = q.template === 'node_react_native_expo';
+                  const isCreatingNow = activeActionId === q.id;
+                  return (
+                    <View
+                      key={q.id}
+                      style={[
+                        styles.queuedProjectCard,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.queuedIconBox,
+                          {
+                            backgroundColor: colors.surfaceElevated,
+                            borderColor: colors.border,
+                          },
+                        ]}
+                      >
+                        {isMobileProj ? (
+                          <Smartphone
+                            size={18}
+                            color={colors.textSecondary}
+                            strokeWidth={1.7}
+                          />
+                        ) : (
+                          <Globe
+                            size={18}
+                            color={colors.textSecondary}
+                            strokeWidth={1.7}
+                          />
+                        )}
+                      </View>
+                      <View style={styles.queuedTextCol}>
+                        <Text
+                          style={[styles.queuedTitle, { color: colors.text }]}
+                          numberOfLines={1}
+                        >
+                          {q.prompt}
+                        </Text>
+                        <View style={styles.queuedSubRow}>
+                          <Text
+                            style={[
+                              styles.queuedTypeText,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            {isMobileProj ? 'Mobile' : 'Web'}
+                          </Text>
+                          <CloudUpload
+                            size={11.5}
+                            color={colors.accentAmber}
+                            strokeWidth={2}
+                          />
+                          <Text
+                            style={[
+                              styles.queuedStatusText,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            {isCreatingNow ? 'Creating...' : 'Queued'}
+                          </Text>
+                        </View>
+                      </View>
+                      {!isCreatingNow && (
+                        <Pressable
+                          onPress={() => offlineQueue.dequeue(q.id)}
+                          hitSlop={10}
+                          style={({ pressed }) => [
+                            { padding: 4 },
+                            pressed && { opacity: 0.5 },
+                          ]}
+                        >
+                          <X
+                            size={16}
+                            color={colors.textMuted}
+                            strokeWidth={1.8}
+                          />
+                        </Pressable>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            ) : undefined
           }
           renderItem={({ item }) => (
             <ProjectCard
@@ -285,6 +393,7 @@ export default function ProjectsDashboardScreen() {
             />
           )}
           ListEmptyComponent={
+            filteredQueuedCreations.length === 0 ? (
             <View
               style={[
                 styles.emptyCard,
@@ -325,6 +434,7 @@ export default function ProjectsDashboardScreen() {
                 />
               )}
             </View>
+            ) : undefined
           }
         />
       )}
@@ -334,12 +444,31 @@ export default function ProjectsDashboardScreen() {
         project={actionProject}
         onClose={() => setActionProject(null)}
         onEdit={(target) => setEditingProject(target)}
+        onShare={(target) => {
+          void handleShareProject(target);
+        }}
         onRefreshThumbnail={handleRefreshThumbnail}
         onDelete={(target) => setDeletingProject(target)}
       />
 
+      {shareProject && (
+        <ProjectShareSheet
+          visible={!!shareProject}
+          onClose={closeShareSheet}
+          projectId={shareProject.id}
+          projectTitle={shareProject.title || undefined}
+          tunnelUrl={shareProject.tunnelUrl}
+          onOpenBuilds={() => {
+            const targetId = shareProject.id;
+            closeShareSheet();
+            router.push(`/project/${targetId}/builds` as any);
+          }}
+        />
+      )}
+
       <ProjectEditModal
         project={editingProject}
+        isOffline={!isConnected}
         onClose={() => setEditingProject(null)}
         onSave={updateProjectMetadata}
       />
@@ -471,5 +600,47 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'center',
     maxWidth: 260,
+  },
+  queuedHeaderList: {
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+  },
+  queuedProjectCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: Spacing.md,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+  },
+  queuedIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  queuedTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  queuedTitle: {
+    fontSize: 14.5,
+    fontWeight: '600',
+  },
+  queuedSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  queuedTypeText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  queuedStatusText: {
+    fontSize: 11.5,
+    fontWeight: '500',
   },
 });

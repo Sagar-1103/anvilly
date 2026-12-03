@@ -106,6 +106,9 @@ export const CACHE_KEYS = {
   builds: (id: string) => `cache:builds:${id}`,
   lastFetchTime: (scope: string) => `cache:time:${scope}`,
   offlineQueue: 'cache:offline-queue',
+  credentials: 'cache:credentials',
+  modelPrefs: 'cache:model-prefs',
+  expoToken: 'cache:expo-token',
 };
 
 export const mmkv = {

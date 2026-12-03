@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { request, config, isNetworkError } from '../lib/api';
 import { networkManager } from '../lib/network';
-import { offlineQueue } from '../lib/queue';
+import { offlineQueue, registerProjectQueueRunner } from '../lib/queue';
 import {
   CACHE_KEYS,
   invalidateProjectCache,
@@ -59,9 +59,30 @@ function persistProjects(projects: Project[]): number {
   return now;
 }
 
+function persistCredentials(creds: UserCredential[]): void {
+  const safeMetadata: UserCredential[] = creds.map((c) => ({
+    id: c.id,
+    provider: c.provider,
+    model: c.model,
+    label: c.label,
+    keyPreview: c.keyPreview,
+    isActive: c.isActive,
+  }));
+  mmkv.setObject(CACHE_KEYS.credentials, safeMetadata);
+}
+
+function persistModelPrefs(provider: string, model: string): void {
+  mmkv.setObject(CACHE_KEYS.modelPrefs, { provider, model });
+}
+
+const cachedCredsInitial = mmkv.getObject<UserCredential[]>(CACHE_KEYS.credentials);
+const cachedPrefsInitial = mmkv.getObject<{ provider?: string; model?: string }>(
+  CACHE_KEYS.modelPrefs
+);
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   projects: [],
-  credentials: [],
+  credentials: Array.isArray(cachedCredsInitial) ? cachedCredsInitial : [],
   isLoading: false,
   isRefreshing: false,
   isStale: false,
@@ -69,11 +90,17 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   error: null,
   searchQuery: '',
   templateFilter: 'all',
-  activeProvider: 'openai',
-  activeModel: 'gpt-4o',
+  activeProvider: cachedPrefsInitial?.provider || 'openai',
+  activeModel: cachedPrefsInitial?.model || 'gpt-4o',
 
-  setActiveProvider: (p: string) => set({ activeProvider: p }),
-  setActiveModel: (m: string) => set({ activeModel: m }),
+  setActiveProvider: (p: string) => {
+    persistModelPrefs(p, get().activeModel);
+    set({ activeProvider: p });
+  },
+  setActiveModel: (m: string) => {
+    persistModelPrefs(get().activeProvider, m);
+    set({ activeModel: m });
+  },
 
   fetchProjects: async (refresh = false) => {
     const cached = mmkv.getObject<Project[]>(CACHE_KEYS.projects);
@@ -154,6 +181,22 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   fetchCredentials: async () => {
+    if (get().credentials.length === 0) {
+      const cachedCreds = mmkv.getObject<UserCredential[]>(CACHE_KEYS.credentials);
+      const cachedPrefs = mmkv.getObject<{ provider?: string; model?: string }>(
+        CACHE_KEYS.modelPrefs
+      );
+      if (Array.isArray(cachedCreds) && cachedCreds.length > 0) {
+        set({
+          credentials: cachedCreds,
+          ...(cachedPrefs?.provider ? { activeProvider: cachedPrefs.provider } : {}),
+          ...(cachedPrefs?.model ? { activeModel: cachedPrefs.model } : {}),
+        });
+      }
+    }
+
+    if (!networkManager.getIsOnline()) return;
+
     try {
       const { data } = await request<{
         success: boolean;
@@ -166,6 +209,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
       if (data.success) {
         const activeCreds = (data.credentials || []).filter((c) => c.isActive);
+        persistCredentials(activeCreds);
         set((state) => {
           let prov = state.activeProvider;
           let mod = state.activeModel;
@@ -173,6 +217,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             prov = activeCreds[0].provider;
             mod = activeCreds[0].model || 'gpt-4o';
           }
+          persistModelPrefs(prov, mod);
           return {
             credentials: activeCreds,
             activeProvider: prov,
@@ -212,9 +257,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     });
 
     if (data.success) {
-      set((state) => ({
-        credentials: state.credentials.filter((c) => c.id !== id),
-      }));
+      set((state) => {
+        const nextCreds = state.credentials.filter((c) => c.id !== id);
+        persistCredentials(nextCreds);
+        return { credentials: nextCreds };
+      });
     } else {
       throw new Error(data.message || 'Failed to delete credential');
     }
@@ -315,3 +362,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       templateFilter: 'all',
     }),
 }));
+
+registerProjectQueueRunner((payload) =>
+  useProjectStore.getState().createProject(payload)
+);

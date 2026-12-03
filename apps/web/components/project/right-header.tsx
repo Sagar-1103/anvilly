@@ -38,17 +38,69 @@ export default function RightHeader({
   const { data: session } = useSession();
   const [isDeployOpen, setIsDeployOpen] = useState(false);
   const [isShareMenuOpen, setIsShareMenuOpen] = useState(false);
-  const [fetchingApk, setFetchingApk] = useState(false);
+  const [apkDownloadUrl, setApkDownloadUrl] = useState<string | null>(null);
   const [sharingWeb, setSharingWeb] = useState(false);
   const shareMenuRef = useRef<HTMLDivElement>(null);
 
   const cachedApkRef = useRef<{
     projectId: string;
-    url: string;
+    url: string | null;
     timestamp: number;
   } | null>(null);
 
   const isExpo = project.template === "node_react_native_expo";
+
+  // Check whether a finished APK build exists whenever Share opens (or project changes)
+  useEffect(() => {
+    const projectId = project.id;
+    const jwtToken = session?.jwtToken;
+    if (!isExpo || !projectId || !jwtToken) {
+      setApkDownloadUrl(null);
+      return;
+    }
+
+    const now = Date.now();
+    if (
+      cachedApkRef.current &&
+      cachedApkRef.current.projectId === projectId &&
+      cachedApkRef.current.url &&
+      now - cachedApkRef.current.timestamp < SHARE_CACHE_TTL_MS
+    ) {
+      setApkDownloadUrl(cachedApkRef.current.url);
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`${BACKEND_URL}/api/projects/${projectId}/builds`, {
+      headers: { Authorization: `Bearer ${jwtToken}` },
+      credentials: "include",
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        const finishedBuild =
+          data?.success && Array.isArray(data.builds)
+            ? data.builds.find(
+                (b: any) =>
+                  b.status === "FINISHED" &&
+                  Boolean(b.artifactUrl) &&
+                  (!b.buildType || b.buildType === "APK")
+              )
+            : undefined;
+        const url = finishedBuild?.artifactUrl || null;
+        cachedApkRef.current = {
+          projectId,
+          url,
+          timestamp: Date.now(),
+        };
+        setApkDownloadUrl(url);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isExpo, project.id, session?.jwtToken, isShareMenuOpen, isDeployOpen]);
 
   // Close share dropdown on outside click
   useEffect(() => {
@@ -105,69 +157,15 @@ export default function RightHeader({
     }
   };
 
-  // Mobile Option 2: Download APK Link with 2-minute TTL cache
+  // Mobile Option 2: Download APK Link (only available when a finished APK build exists)
   const handleCopyDownloadLink = async () => {
-    if (fetchingApk) return;
-
-    // Fast-path: Check cached APK if within 2-minute TTL
-    const now = Date.now();
-    if (
-      cachedApkRef.current &&
-      cachedApkRef.current.projectId === project.id &&
-      now - cachedApkRef.current.timestamp < SHARE_CACHE_TTL_MS
-    ) {
-      try {
-        await navigator.clipboard.writeText(cachedApkRef.current.url);
-        toast.success("APK download link copied to clipboard!");
-        setIsShareMenuOpen(false);
-      } catch {
-        toast.error("Failed to copy link");
-      }
-      return;
-    }
-
-    setFetchingApk(true);
+    if (!apkDownloadUrl) return;
     try {
-      if (project.id && session?.jwtToken) {
-        const res = await fetch(`${BACKEND_URL}/api/projects/${project.id}/builds`, {
-          headers: { Authorization: `Bearer ${session.jwtToken}` },
-          credentials: "include",
-        });
-        const data = await res.json();
-        if (data.success && Array.isArray(data.builds)) {
-          const finishedBuild = data.builds.find(
-            (b: any) => b.status === "FINISHED" && b.artifactUrl
-          );
-          if (finishedBuild?.artifactUrl) {
-            cachedApkRef.current = {
-              projectId: project.id,
-              url: finishedBuild.artifactUrl,
-              timestamp: Date.now(),
-            };
-            await navigator.clipboard.writeText(finishedBuild.artifactUrl);
-            toast.success("APK download link copied to clipboard!");
-            setIsShareMenuOpen(false);
-            return;
-          }
-
-          const hasActiveBuild = data.builds.some(
-            (b: any) => b.status === "IN_PROGRESS" || b.status === "PENDING"
-          );
-          if (hasActiveBuild) {
-            toast.info("Build is currently in progress. APK will be ready shortly!");
-            setIsShareMenuOpen(false);
-            return;
-          }
-        }
-      }
-
-      toast.error("No finished APK found. Click 'Deploy' to start a build.");
+      await navigator.clipboard.writeText(apkDownloadUrl);
+      toast.success("APK download link copied to clipboard!");
       setIsShareMenuOpen(false);
-    } catch (err) {
-      console.warn("[handleCopyDownloadLink] Error fetching builds:", err);
-      toast.error("Failed to check for APK build");
-    } finally {
-      setFetchingApk(false);
+    } catch {
+      toast.error("Failed to copy link");
     }
   };
 
@@ -263,7 +261,9 @@ export default function RightHeader({
             <div className="absolute right-0 top-full mt-2 w-64 rounded-xl bg-[#1c1c20] border border-white/10 shadow-2xl shadow-black/80 p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 border-b border-white/5 mb-1 flex items-center justify-between">
                 <span>Share Mobile App</span>
-                <span className="text-[10px] text-zinc-500">2 options</span>
+                <span className="text-[10px] text-zinc-500">
+                  {apkDownloadUrl ? "2 options" : "1 option"}
+                </span>
               </div>
 
               {/* Option 1: Expo Go Link */}
@@ -284,28 +284,25 @@ export default function RightHeader({
                 <Copy className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 transition-colors shrink-0" />
               </button>
 
-              {/* Option 2: Download APK Link */}
-              <button
-                type="button"
-                onClick={handleCopyDownloadLink}
-                disabled={fetchingApk}
-                className="w-full text-left p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer flex items-center justify-between group mt-0.5 disabled:opacity-50"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="p-1.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 group-hover:border-emerald-500/40 transition-colors shrink-0">
-                    {fetchingApk ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    ) : (
+              {/* Option 2: Download APK Link (only shown when a finished APK build exists) */}
+              {apkDownloadUrl && (
+                <button
+                  type="button"
+                  onClick={handleCopyDownloadLink}
+                  className="w-full text-left p-2 rounded-lg text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer flex items-center justify-between group mt-0.5"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="p-1.5 rounded-md bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 group-hover:border-emerald-500/40 transition-colors shrink-0">
                       <Download className="w-3.5 h-3.5" />
-                    )}
+                    </div>
+                    <div>
+                      <div className="text-xs font-medium text-white">Download APK Link</div>
+                      <div className="text-[10px] text-zinc-400">Installable Android package</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-xs font-medium text-white">Download APK Link</div>
-                    <div className="text-[10px] text-zinc-400">Installable Android package</div>
-                  </div>
-                </div>
-                <Copy className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 transition-colors shrink-0" />
-              </button>
+                  <Copy className="w-3.5 h-3.5 text-zinc-500 group-hover:text-zinc-300 transition-colors shrink-0" />
+                </button>
+              )}
             </div>
           )}
         </div>

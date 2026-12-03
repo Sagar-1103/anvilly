@@ -11,9 +11,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, router } from 'expo-router';
-import { ArrowLeft, AlertCircle, X, RotateCw } from 'lucide-react-native';
+import { ArrowLeft, AlertCircle, X, RotateCw, WifiOff } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../../hooks/use-theme';
+import { useNetwork } from '../../../hooks/use-network';
 import { Radius, Spacing } from '../../../constants/theme';
 import { useProjectStore } from '../../../stores/project-store';
 import { useChatStore } from '../../../stores/chat-store';
@@ -21,7 +22,6 @@ import { useBuilds } from '../../../hooks/use-builds';
 import { BuildTrigger } from '../../../components/builds/BuildTrigger';
 import { BuildList } from '../../../components/builds/BuildList';
 import { ExpoTokenSetupModal } from '../../../components/builds/ExpoTokenSetupModal';
-import { StaleIndicator } from '../../../components/shared/StaleIndicator';
 
 export default function ProjectBuildsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,10 +35,9 @@ export default function ProjectBuildsScreen() {
     projectDetails?.title || project?.title || 'Expo Mobile Project';
 
   const { colors, isDark } = useTheme();
+  const { isConnected } = useNetwork();
   const {
     builds,
-    isStale,
-    lastFetchedAt,
     isLoadingBuilds,
     isTriggeringBuild,
     cancelingBuildId,
@@ -114,12 +113,29 @@ export default function ProjectBuildsScreen() {
           >
             Cloud Builds
           </Text>
-          <Text
-            style={[styles.projectName, { color: colors.textSecondary }]}
-            numberOfLines={1}
-          >
-            {projectName}
-          </Text>
+          <View style={styles.headerMetaRow}>
+            <Text
+              style={[styles.projectName, { color: colors.textSecondary }]}
+              numberOfLines={1}
+            >
+              {projectName}
+            </Text>
+            {!isConnected && (
+              <View style={styles.offlineInline}>
+                <Text style={[styles.offlineDot, { color: colors.textMuted }]}>
+                  ·
+                </Text>
+                <WifiOff
+                  size={10.5}
+                  color={colors.accentAmber}
+                  strokeWidth={2.2}
+                />
+                <Text style={[styles.offlineText, { color: colors.accentAmber }]}>
+                  Offline
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
       </View>
 
@@ -161,17 +177,12 @@ export default function ProjectBuildsScreen() {
           </View>
         )}
 
-        <StaleIndicator
-          lastFetchedAt={lastFetchedAt}
-          isStale={isStale}
-          onRefresh={handleRefresh}
-        />
-
         <BuildTrigger
           expoToken={expoToken}
           isLoadingToken={isLoadingToken}
           hasActiveBuild={hasActiveBuild}
           isTriggering={isTriggeringBuild}
+          isOffline={!isConnected}
           onTriggerBuild={(type) => triggerBuild(type)}
           onOpenTokenSetup={() => setShowTokenModal(true)}
         />
@@ -179,7 +190,10 @@ export default function ProjectBuildsScreen() {
         <BuildList
           builds={builds}
           isLoading={isLoadingBuilds}
-          onCancelBuild={cancelBuild}
+          onCancelBuild={(buildId) => {
+            if (!isConnected) return;
+            void cancelBuild(buildId);
+          }}
           cancelingBuildId={cancelingBuildId}
         />
       </ScrollView>
@@ -221,9 +235,29 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: -0.3,
   },
+  headerMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 1,
+    minHeight: 15,
+  },
   projectName: {
     fontSize: 11.5,
-    marginTop: 1,
+    flexShrink: 1,
+  },
+  offlineInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  offlineDot: {
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  offlineText: {
+    fontSize: 11.5,
+    fontWeight: '600',
   },
   scrollContent: {
     paddingHorizontal: Spacing.md,

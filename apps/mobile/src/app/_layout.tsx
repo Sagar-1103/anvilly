@@ -2,7 +2,10 @@ import React, { useEffect, useRef } from 'react';
 import { Stack, router, useSegments } from 'expo-router';
 import { ActivityIndicator, View, StyleSheet, Image } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import {
+  SafeAreaProvider,
+  initialWindowMetrics,
+} from 'react-native-safe-area-context';
 import { useAuthStore } from '../stores/auth-store';
 import { useThemeStore } from '../stores/theme-store';
 import { useProjectStore } from '../stores/project-store';
@@ -26,6 +29,7 @@ export default function RootLayout() {
   const { colors } = useTheme();
   const { isConnected } = useNetwork();
   const prevConnectedRef = useRef(isConnected);
+  const didStartupFlushRef = useRef(false);
 
   useNotificationListeners();
 
@@ -35,6 +39,17 @@ export default function RootLayout() {
       networkManager.stop();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      didStartupFlushRef.current = false;
+      return;
+    }
+    if (!isLoading && isConnected && !didStartupFlushRef.current) {
+      didStartupFlushRef.current = true;
+      void offlineQueue.processQueue();
+    }
+  }, [isAuthenticated, isLoading, isConnected]);
 
   useEffect(() => {
     const wasOffline = !prevConnectedRef.current;
@@ -112,8 +127,7 @@ export default function RootLayout() {
   }
 
   return (
-    <SafeAreaProvider>
-      <OfflineBanner />
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <Stack
         screenOptions={{
           headerShown: false,
@@ -127,6 +141,7 @@ export default function RootLayout() {
         <Stack.Screen name="project/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="project/[id]/builds" options={{ headerShown: false }} />
       </Stack>
+      <OfflineBanner />
       <NotificationBanner />
     </SafeAreaProvider>
   );

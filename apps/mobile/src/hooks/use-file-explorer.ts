@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { request, config } from '../lib/api';
+import { networkManager } from '../lib/network';
+import { useNetwork } from './use-network';
 import type { FileNode } from '../types/files';
 
 export interface ActiveCodeFile {
@@ -101,6 +103,10 @@ export function useFileExplorer(projectId: string) {
 
   const fetchFiles = useCallback(async () => {
     if (!projectId) return;
+    if (!networkManager.getIsOnline()) {
+      setIsLoadingTree(false);
+      return;
+    }
 
     setIsLoadingTree(true);
     setError(null);
@@ -150,6 +156,12 @@ export function useFileExplorer(projectId: string) {
         setActiveFile(file);
         upsertTab(file);
         setIsLoadingContent(false);
+        return;
+      }
+
+      if (!networkManager.getIsOnline()) {
+        setIsLoadingContent(false);
+        setError('Offline: connect to read uncached files.');
         return;
       }
 
@@ -233,9 +245,28 @@ export function useFileExplorer(projectId: string) {
     setActiveFile(null);
   }, []);
 
+  const { isConnected } = useNetwork();
+  const wasOfflineRef = useRef(!isConnected);
+
   useEffect(() => {
-    fetchFiles();
-  }, [fetchFiles]);
+    if (!isConnected) {
+      wasOfflineRef.current = true;
+      return;
+    }
+
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      setError(null);
+      if (flatFiles.length === 0) {
+        void fetchFiles();
+      }
+      return;
+    }
+
+    if (isConnected && flatFiles.length === 0) {
+      void fetchFiles();
+    }
+  }, [fetchFiles, isConnected, flatFiles.length]);
 
   return {
     fileTree,

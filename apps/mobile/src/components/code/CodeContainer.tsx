@@ -1,7 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
-import { AlertCircle } from 'lucide-react-native';
+import { AlertCircle, WifiOff } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 import { useFileExplorer } from '../../hooks/use-file-explorer';
 import { Radius, Spacing } from '../../constants/theme';
 import { FileTree } from './FileTree';
@@ -17,6 +18,7 @@ export function CodeContainer({
   isAgentBusy = false,
 }: CodeContainerProps) {
   const { colors } = useTheme();
+  const { isConnected } = useNetwork();
 
   const {
     fileTree,
@@ -45,6 +47,30 @@ export function CodeContainer({
     prevBusyRef.current = isAgentBusy;
   }, [isAgentBusy, refreshFiles]);
 
+  if (!isConnected && flatFiles.length === 0 && !activeFile) {
+    return (
+      <View style={[styles.offlineCenter, { backgroundColor: colors.background }]}>
+        <View
+          style={[
+            styles.offlineIconBox,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <WifiOff size={22} color={colors.textSecondary} strokeWidth={1.9} />
+        </View>
+        <Text style={[styles.offlineTitle, { color: colors.text }]}>
+          Code explorer unavailable offline
+        </Text>
+        <Text style={[styles.offlineDesc, { color: colors.textSecondary }]}>
+          Connect to the internet to browse sandbox files.
+        </Text>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       {error && (
@@ -65,15 +91,17 @@ export function CodeContainer({
             >
               {error}
             </Text>
-            <Pressable
-              onPress={refreshFiles}
-              hitSlop={8}
-              style={[styles.retryBtn, { borderColor: colors.dangerBorder }]}
-            >
-              <Text style={[styles.retryText, { color: colors.danger }]}>
-                Retry
-              </Text>
-            </Pressable>
+            {isConnected && (
+              <Pressable
+                onPress={refreshFiles}
+                hitSlop={8}
+                style={[styles.retryBtn, { borderColor: colors.dangerBorder }]}
+              >
+                <Text style={[styles.retryText, { color: colors.danger }]}>
+                  Retry
+                </Text>
+              </Pressable>
+            )}
           </View>
         </View>
       )}
@@ -135,5 +163,33 @@ const styles = StyleSheet.create({
   retryText: {
     fontSize: 11.5,
     fontWeight: '600',
+  },
+  offlineCenter: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+    gap: Spacing.sm,
+  },
+  offlineIconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  offlineTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  offlineDesc: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 18,
+    maxWidth: 260,
   },
 });

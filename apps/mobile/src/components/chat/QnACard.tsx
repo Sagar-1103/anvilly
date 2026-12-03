@@ -16,10 +16,15 @@ import type { QnAQuestion } from '../../types/chat';
 
 interface QnACardProps {
   question: QnAQuestion;
+  isOffline?: boolean;
   onAnswer: (answer: string) => Promise<void>;
 }
 
-export function QnACard({ question, onAnswer }: QnACardProps) {
+export function QnACard({
+  question,
+  isOffline = false,
+  onAnswer,
+}: QnACardProps) {
   const { isDark } = useTheme();
   const options = Array.isArray(question.options) ? question.options : [];
   const resolvedAnswer = question.selectedAnswer || '';
@@ -116,7 +121,7 @@ export function QnACard({ question, onAnswer }: QnACardProps) {
   };
 
   const handleSubmit = async () => {
-    if (isSubmitting || isAnswered) return;
+    if (isOffline || isSubmitting || isAnswered) return;
 
     let answerText = '';
     if (selectedIndex === 'custom') {
@@ -203,6 +208,7 @@ export function QnACard({ question, onAnswer }: QnACardProps) {
   }
 
   const canSubmit =
+    !isOffline &&
     !isSubmitting &&
     selectedIndex !== null &&
     (selectedIndex !== 'custom' || customText.trim().length > 0);
@@ -448,6 +454,10 @@ export function QnACard({ question, onAnswer }: QnACardProps) {
                 Submitting...
               </Text>
             </>
+          ) : isOffline ? (
+            <Text style={[styles.submitText, { color: palette.submitText }]}>
+              Offline · Connect to answer
+            </Text>
           ) : (
             <>
               <Text style={[styles.submitText, { color: palette.submitText }]}>

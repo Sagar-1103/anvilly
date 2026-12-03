@@ -13,8 +13,11 @@ import {
   Globe,
   Smartphone,
   MoreHorizontal,
+  CloudUpload,
+  X,
 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
+import { offlineQueue, useOfflineQueueStore } from '../../lib/queue';
 import { Spacing } from '../../constants/theme';
 import type { Project } from '../../types/project';
 
@@ -51,6 +54,12 @@ export function RecentProjectsSection({
   onViewAll,
 }: RecentProjectsSectionProps) {
   const { colors } = useTheme();
+  const queueItems = useOfflineQueueStore((s) => s.items);
+  const activeActionId = useOfflineQueueStore((s) => s.activeActionId);
+  const queuedCreations = queueItems.filter(
+    (item) => item.type === 'create_project'
+  );
+  const totalCount = projects.length + queuedCreations.length;
 
   return (
     <View style={styles.projectsSection}>
@@ -71,7 +80,7 @@ export function RecentProjectsSection({
           </Text>
         </View>
 
-        {projects.length > 0 && (
+        {totalCount > 0 && (
           <Pressable
             onPress={onViewAll}
             hitSlop={8}
@@ -80,7 +89,7 @@ export function RecentProjectsSection({
             <Text
               style={[styles.viewAllText, { color: colors.textSecondary }]}
             >
-              View all ({projects.length})
+              View all ({totalCount})
             </Text>
             <ChevronRight
               size={13}
@@ -91,9 +100,110 @@ export function RecentProjectsSection({
         )}
       </View>
 
-      {projects.length > 0 ? (
+      {totalCount > 0 ? (
         <View style={styles.projectsStack}>
-          {projects.slice(0, 4).map((p) => {
+          {queuedCreations.map((q) => {
+            const isProjectMobile = q.template === 'node_react_native_expo';
+            const isCreatingNow = activeActionId === q.id;
+            return (
+              <View
+                key={q.id}
+                style={[
+                  styles.projectRowCard,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.border,
+                    opacity: 0.9,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.projectThumbnailWrap,
+                    {
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  {isCreatingNow ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : isProjectMobile ? (
+                    <Smartphone
+                      size={16}
+                      color={colors.textSecondary}
+                      strokeWidth={1.8}
+                    />
+                  ) : (
+                    <Globe
+                      size={16}
+                      color={colors.textSecondary}
+                      strokeWidth={1.8}
+                    />
+                  )}
+                </View>
+
+                <View style={styles.projectInfoCol}>
+                  <Text
+                    style={[styles.projectTitleText, { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {q.prompt}
+                  </Text>
+                  <View style={styles.projectMetaRow}>
+                    <View
+                      style={[
+                        styles.projectBadge,
+                        {
+                          backgroundColor: colors.surfaceElevated,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.projectBadgeText,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        {isProjectMobile ? 'Mobile' : 'Web'}
+                      </Text>
+                    </View>
+                    <View style={styles.queuedMeta}>
+                      <CloudUpload
+                        size={11.5}
+                        color={colors.accentAmber}
+                        strokeWidth={2}
+                      />
+                      <Text
+                        style={[
+                          styles.projectTimeText,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        {isCreatingNow ? 'Creating...' : 'Queued'}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {!isCreatingNow && (
+                  <Pressable
+                    onPress={() => offlineQueue.dequeue(q.id)}
+                    hitSlop={10}
+                    style={({ pressed }) => [
+                      { padding: 4 },
+                      pressed && { opacity: 0.5 },
+                    ]}
+                  >
+                    <X size={16} color={colors.textMuted} strokeWidth={1.8} />
+                  </Pressable>
+                )}
+              </View>
+            );
+          })}
+
+          {projects.slice(0, Math.max(0, 4 - queuedCreations.length)).map((p) => {
             const isProjectMobile =
               p.template === 'node_react_native_expo';
             return (
@@ -171,7 +281,7 @@ export function RecentProjectsSection({
                           { color: colors.textSecondary },
                         ]}
                       >
-                        {isProjectMobile ? 'Mobile App' : 'Web App'}
+                        {isProjectMobile ? 'Mobile' : 'Web'}
                       </Text>
                     </View>
                     <Text
@@ -335,6 +445,11 @@ const styles = StyleSheet.create({
   },
   projectTimeText: {
     fontSize: 11,
+  },
+  queuedMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   emptyProjectsCard: {
     borderWidth: 1,

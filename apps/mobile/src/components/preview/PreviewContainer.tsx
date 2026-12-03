@@ -6,9 +6,10 @@ import {
   ActivityIndicator,
   Pressable,
 } from 'react-native';
-import { AlertCircle, RotateCw, Globe } from 'lucide-react-native';
+import { AlertCircle, RotateCw, Globe, WifiOff } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 import { usePreview } from '../../hooks/use-preview';
 import { Radius, Spacing } from '../../constants/theme';
 import { WebPreview } from './WebPreview';
@@ -30,6 +31,7 @@ export function PreviewContainer({
   initialExpoUrl,
 }: PreviewContainerProps) {
   const { colors } = useTheme();
+  const { isConnected } = useNetwork();
 
   const {
     url,
@@ -48,6 +50,35 @@ export function PreviewContainer({
   });
 
   const isMobileTemplate = template === 'node_react_native_expo';
+
+  if (!isConnected && !(isMobileTemplate && tunnelUrl)) {
+    return (
+      <View
+        style={[
+          styles.centerContainer,
+          { backgroundColor: colors.background },
+        ]}
+      >
+        <View
+          style={[
+            styles.emptyBox,
+            {
+              backgroundColor: colors.surfaceElevated,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <WifiOff size={22} color={colors.textSecondary} strokeWidth={1.9} />
+        </View>
+        <Text style={[styles.title, { color: colors.text }]}>
+          Preview unavailable offline
+        </Text>
+        <Text style={[styles.desc, { color: colors.textSecondary }]}>
+          Connect to the internet to wake and view your live sandbox.
+        </Text>
+      </View>
+    );
+  }
 
   // Connecting or waking sandbox state
   if ((isWaking || isLoading) && !url && !tunnelUrl) {

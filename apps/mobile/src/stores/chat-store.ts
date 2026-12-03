@@ -287,6 +287,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     if (!networkManager.getIsOnline()) {
       offlineQueue.enqueue({
+        type: 'send_prompt',
         projectId: currentProjectId,
         prompt: trimmed,
         provider: options.provider,

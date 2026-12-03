@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { request, config } from '../lib/api';
+import { networkManager } from '../lib/network';
 import { useChatStore } from '../stores/chat-store';
+import { useNetwork } from './use-network';
 
 interface UsePreviewOptions {
   projectId: string;
@@ -25,10 +27,29 @@ export function usePreview({
   const [isLoading, setIsLoading] = useState(false);
   const [isWaking, setIsWaking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { isConnected } = useNetwork();
+  const wasOfflineRef = useRef(!isConnected);
+
+  useEffect(() => {
+    if (initialUrl) setUrl((prev) => prev || initialUrl);
+  }, [initialUrl]);
+
+  useEffect(() => {
+    if (initialTunnelUrl) setTunnelUrl((prev) => prev || initialTunnelUrl);
+  }, [initialTunnelUrl]);
+
+  useEffect(() => {
+    if (initialExpoUrl) setExpoUrl((prev) => prev || initialExpoUrl);
+  }, [initialExpoUrl]);
 
   const pingAndLoad = useCallback(
     async (isManualRefresh = false) => {
       if (!projectId) return;
+      if (!networkManager.getIsOnline()) {
+        setIsLoading(false);
+        setIsWaking(false);
+        return;
+      }
 
       setIsLoading(true);
       setIsWaking(true);
@@ -76,11 +97,23 @@ export function usePreview({
   );
 
   useEffect(() => {
-    // If we don't have URLs yet or need initial verification, ping
-    if (!url && !tunnelUrl) {
-      pingAndLoad();
+    if (!isConnected) {
+      wasOfflineRef.current = true;
+      return;
     }
-  }, [projectId]);
+
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      if (!url && !tunnelUrl) {
+        void pingAndLoad();
+      }
+      return;
+    }
+
+    if (!url && !tunnelUrl && isConnected) {
+      void pingAndLoad();
+    }
+  }, [projectId, isConnected]);
 
   return {
     url,

@@ -15,7 +15,7 @@ import { getProviderDisplayName } from '../../constants/providers';
 import type { UserCredential } from '../../types/project';
 
 interface ChatInputProps {
-  onSend: (prompt: string) => void;
+  onSend: (prompt: string) => boolean | void;
   onStop?: () => void;
   isBusy: boolean;
   isOffline?: boolean;
@@ -47,8 +47,10 @@ export function ChatInput({
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     } catch {}
 
-    onSend(trimmed);
-    setText('');
+    const sent = onSend(trimmed);
+    if (sent !== false) {
+      setText('');
+    }
   };
 
   const handleStop = () => {
@@ -95,7 +97,7 @@ export function ChatInput({
             isBusy
               ? 'Agent is working...'
               : isOffline
-                ? 'Offline · Prompt will queue until reconnected...'
+                ? 'Queue a message...'
                 : 'Describe what to build or change...'
           }
           placeholderTextColor={colors.textMuted}
@@ -112,74 +114,90 @@ export function ChatInput({
             { borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : colors.border },
           ]}
         >
-          {onOpenModelModal ? (
-            <Pressable
-              onPress={() => {
-                if (Platform.OS !== 'web') {
-                  try {
-                    Haptics.selectionAsync();
-                  } catch {}
-                }
-                onOpenModelModal();
-              }}
-              style={({ pressed }) => [
-                styles.modelChip,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: selectedCred ? colors.border : colors.dangerBorder,
-                },
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Cpu
-                size={12}
-                color={selectedCred ? '#A5B4FC' : colors.danger}
-                strokeWidth={2}
-              />
-              <Text
-                style={[
-                  styles.modelChipText,
-                  { color: selectedCred ? colors.textSecondary : colors.danger },
+          <View style={styles.toolbarLeft}>
+            {onOpenModelModal ? (
+              <Pressable
+                onPress={() => {
+                  if (Platform.OS !== 'web') {
+                    try {
+                      Haptics.selectionAsync();
+                    } catch {}
+                  }
+                  onOpenModelModal();
+                }}
+                style={({ pressed }) => [
+                  styles.modelChip,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: selectedCred ? colors.border : colors.dangerBorder,
+                  },
+                  pressed && { opacity: 0.7 },
                 ]}
-                numberOfLines={1}
               >
-                {modelLabel}
-              </Text>
-              <ChevronDown size={11.5} color={colors.textMuted} />
-            </Pressable>
-          ) : (
-            <View />
-          )}
+                <Cpu
+                  size={12}
+                  color={selectedCred ? '#A5B4FC' : colors.danger}
+                  strokeWidth={2}
+                />
+                <Text
+                  style={[
+                    styles.modelChipText,
+                    { color: selectedCred ? colors.textSecondary : colors.danger },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {modelLabel}
+                </Text>
+                <ChevronDown size={11.5} color={colors.textMuted} />
+              </Pressable>
+            ) : null}
+          </View>
 
-          {isBusy ? (
-            <Pressable
-              onPress={handleStop}
-              hitSlop={8}
-              style={[styles.actionBtn, { backgroundColor: colors.danger, borderColor: colors.danger }]}
-            >
-              <Square size={12} color="#FFFFFF" fill="#FFFFFF" />
-            </Pressable>
-          ) : (
-            <Pressable
-              onPress={handleSend}
-              disabled={!canSend}
-              hitSlop={8}
-              style={[
-                styles.actionBtn,
-                {
-                  backgroundColor: canSend ? '#5856D6' : colors.surface,
-                  borderColor: canSend ? '#6366F1' : colors.border,
-                  opacity: canSend ? 1 : 0.55,
-                },
-              ]}
-            >
-              <ArrowUp
-                size={16}
-                color={canSend ? '#FFFFFF' : colors.textMuted}
-                strokeWidth={2.4}
-              />
-            </Pressable>
-          )}
+          <View style={styles.toolbarRight}>
+            {isBusy ? (
+              <Pressable
+                onPress={handleStop}
+                hitSlop={8}
+                style={[styles.actionBtn, { backgroundColor: colors.danger, borderColor: colors.danger }]}
+              >
+                <Square size={12} color="#FFFFFF" fill="#FFFFFF" />
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={handleSend}
+                disabled={!canSend}
+                hitSlop={8}
+                style={[
+                  styles.actionBtn,
+                  {
+                    backgroundColor: canSend
+                      ? isOffline
+                        ? colors.accentAmber
+                        : '#5856D6'
+                      : colors.surface,
+                    borderColor: canSend
+                      ? isOffline
+                        ? colors.accentAmber
+                        : '#6366F1'
+                      : colors.border,
+                    opacity: canSend ? 1 : 0.45,
+                  },
+                ]}
+              >
+                <ArrowUp
+                  size={16}
+                  color={
+                    canSend
+                      ? isOffline && isDark
+                        ? '#111114'
+                        : '#FFFFFF'
+                      : colors.textMuted
+                  }
+                  strokeWidth={2.4}
+                />
+              </Pressable>
+            )}
+          </View>
         </View>
       </View>
     </View>
@@ -217,6 +235,18 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     gap: 8,
   },
+  toolbarLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  toolbarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 0,
+  },
   modelChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -225,7 +255,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: Radius.full,
     borderWidth: 1,
-    maxWidth: '75%',
+    flexShrink: 1,
   },
   modelChipText: {
     fontSize: 11.5,

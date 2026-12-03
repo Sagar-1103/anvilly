@@ -29,6 +29,7 @@ import {
   RefreshCw,
 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 import { Radius, Spacing } from '../../constants/theme';
 import { useBuildStore } from '../../stores/build-store';
 import { AppAlert, type AppAlertConfig } from '../ui/AppAlert';
@@ -43,7 +44,9 @@ export function ExpoTokenSetupModal({
   onClose,
 }: ExpoTokenSetupModalProps) {
   const { colors, isDark } = useTheme();
+  const { isConnected } = useNetwork();
   const insets = useSafeAreaInsets();
+  const isOffline = !isConnected;
   const {
     expoToken,
     isSavingToken,
@@ -97,13 +100,13 @@ export function ExpoTokenSetupModal({
   };
 
   const handleOpenExpoSettings = () => {
-    if (isMutating) return;
+    if (isOffline || isMutating) return;
     triggerHaptic();
     Linking.openURL('https://expo.dev/settings/access-tokens');
   };
 
   const handlePaste = async () => {
-    if (isMutating) return;
+    if (isOffline || isMutating) return;
     triggerHaptic();
     try {
       const text = await Clipboard.getStringAsync();
@@ -115,14 +118,14 @@ export function ExpoTokenSetupModal({
   };
 
   const handleClearInput = () => {
-    if (isMutating) return;
+    if (isOffline || isMutating) return;
     triggerHaptic();
     setTokenInput('');
     if (tokenError) clearBuildError();
   };
 
   const handleSave = async () => {
-    if (!tokenInput.trim() || isMutating) return;
+    if (isOffline || !tokenInput.trim() || isMutating) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     const success = await saveExpoToken(tokenInput.trim());
     if (success) {
@@ -134,7 +137,7 @@ export function ExpoTokenSetupModal({
   };
 
   const handleDelete = () => {
-    if (isMutating) return;
+    if (isOffline || isMutating) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     setAppAlert({
       kind: 'confirm',
@@ -159,7 +162,7 @@ export function ExpoTokenSetupModal({
     });
   };
 
-  const canSave = tokenInput.trim().length > 0 && !isMutating;
+  const canSave = !isOffline && tokenInput.trim().length > 0 && !isMutating;
   const monoFont = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
   const showConfigured = !!expoToken && !isEditing;
 
@@ -202,9 +205,20 @@ export function ExpoTokenSetupModal({
                   Expo Access Token
                 </Text>
                 <Text
-                  style={[styles.subtitle, { color: colors.textSecondary }]}
+                  style={[
+                    styles.subtitle,
+                    {
+                      color: isOffline
+                        ? colors.accentAmber
+                        : colors.textSecondary,
+                    },
+                  ]}
                 >
-                  {showConfigured
+                  {isOffline
+                    ? showConfigured
+                      ? 'Connect to internet to replace or remove token'
+                      : 'Connect to internet to save an Expo token'
+                    : showConfigured
                     ? 'Connected to your Expo account for EAS cloud builds'
                     : 'Connect your expo.dev account to build APKs and AABs'}
                 </Text>
@@ -416,21 +430,24 @@ export function ExpoTokenSetupModal({
                   <View style={styles.configuredActions}>
                     <Pressable
                       onPress={() => {
+                        if (isOffline) return;
                         triggerHaptic();
                         clearBuildError();
                         setIsEditing(true);
                       }}
-                      disabled={isDeletingToken}
+                      disabled={isOffline || isDeletingToken}
                       style={({ pressed }) => [
                         styles.replaceBtn,
                         {
                           backgroundColor: colors.surfaceElevated,
                           borderColor: colors.border,
                         },
-                        pressed && {
-                          opacity: 0.8,
-                          transform: [{ scale: 0.985 }],
-                        },
+                        isOffline && { opacity: 0.42 },
+                        pressed &&
+                          !isOffline && {
+                            opacity: 0.8,
+                            transform: [{ scale: 0.985 }],
+                          },
                       ]}
                     >
                       <RefreshCw
@@ -447,7 +464,7 @@ export function ExpoTokenSetupModal({
 
                     <Pressable
                       onPress={handleDelete}
-                      disabled={isDeletingToken}
+                      disabled={isOffline || isDeletingToken}
                       accessibilityRole="button"
                       accessibilityLabel="Remove Expo Access Token"
                       style={({ pressed }) => [
@@ -456,10 +473,12 @@ export function ExpoTokenSetupModal({
                           backgroundColor: colors.dangerBg,
                           borderColor: colors.dangerBorder,
                         },
-                        pressed && {
-                          opacity: 0.8,
-                          transform: [{ scale: 0.985 }],
-                        },
+                        isOffline && { opacity: 0.42 },
+                        pressed &&
+                          !isOffline && {
+                            opacity: 0.8,
+                            transform: [{ scale: 0.985 }],
+                          },
                       ]}
                     >
                       {isDeletingToken ? (
@@ -489,13 +508,18 @@ export function ExpoTokenSetupModal({
                   {/* Create Token Guide Row */}
                   <Pressable
                     onPress={handleOpenExpoSettings}
+                    disabled={isOffline || isMutating}
                     style={({ pressed }) => [
                       styles.guideRow,
                       {
                         backgroundColor: colors.background,
                         borderColor: colors.border,
                       },
-                      pressed && { backgroundColor: colors.surfaceElevated },
+                      isOffline && { opacity: 0.5 },
+                      pressed &&
+                        !isOffline && {
+                          backgroundColor: colors.surfaceElevated,
+                        },
                     ]}
                   >
                     <View style={styles.guideTextWrap}>
@@ -535,6 +559,7 @@ export function ExpoTokenSetupModal({
                             : isFocused
                               ? colors.textSecondary
                               : colors.border,
+                          opacity: isOffline ? 0.55 : 1,
                         },
                       ]}
                     >
@@ -544,6 +569,7 @@ export function ExpoTokenSetupModal({
                           setTokenInput(t);
                           if (tokenError) clearBuildError();
                         }}
+                        editable={!isOffline && !isMutating}
                         onFocus={() => setIsFocused(true)}
                         onBlur={() => setIsFocused(false)}
                         onSubmitEditing={handleSave}
@@ -565,6 +591,7 @@ export function ExpoTokenSetupModal({
                       {!tokenInput ? (
                         <Pressable
                           onPress={handlePaste}
+                          disabled={isOffline || isMutating}
                           hitSlop={6}
                           style={({ pressed }) => [
                             styles.pasteBtn,
@@ -572,7 +599,7 @@ export function ExpoTokenSetupModal({
                               backgroundColor: colors.surfaceElevated,
                               borderColor: colors.border,
                             },
-                            pressed && { opacity: 0.65 },
+                            pressed && !isOffline && { opacity: 0.65 },
                           ]}
                         >
                           <ClipboardPaste
@@ -634,9 +661,18 @@ export function ExpoTokenSetupModal({
                       </View>
                     ) : (
                       <Text
-                        style={[styles.helperNote, { color: colors.textMuted }]}
+                        style={[
+                          styles.helperNote,
+                          {
+                            color: isOffline
+                              ? colors.accentAmber
+                              : colors.textMuted,
+                          },
+                        ]}
                       >
-                        Verified directly with Expo and encrypted with AES-256.
+                        {isOffline
+                          ? 'Connect to the internet to verify & save token.'
+                          : 'Verified directly with Expo and encrypted with AES-256.'}
                       </Text>
                     )}
                   </View>
@@ -701,7 +737,7 @@ export function ExpoTokenSetupModal({
                           },
                         ]}
                       >
-                        Verify & Save
+                        {isOffline ? 'Connect to Save' : 'Verify & Save'}
                       </Text>
                     </Pressable>
                   </View>

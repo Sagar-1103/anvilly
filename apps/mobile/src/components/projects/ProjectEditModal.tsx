@@ -8,6 +8,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import type { Project } from '../../types/project';
 import { Button } from '../ui/button';
@@ -17,16 +18,19 @@ import { useTheme } from '../../hooks/use-theme';
 
 interface ProjectEditModalProps {
   project: Project | null;
+  isOffline?: boolean;
   onClose: () => void;
   onSave: (id: string, title: string, description: string) => Promise<void>;
 }
 
 export function ProjectEditModal({
   project,
+  isOffline = false,
   onClose,
   onSave,
 }: ProjectEditModalProps) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [saving, setSaving] = useState(false);
@@ -41,7 +45,7 @@ export function ProjectEditModal({
   }, [project]);
 
   const handleSave = async () => {
-    if (!project) return;
+    if (!project || isOffline) return;
     if (!title.trim()) {
       setError('Title cannot be empty.');
       return;
@@ -63,6 +67,7 @@ export function ProjectEditModal({
     <Modal
       visible={!!project}
       transparent
+      statusBarTranslucent
       animationType="slide"
       onRequestClose={onClose}
     >
@@ -77,6 +82,7 @@ export function ProjectEditModal({
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, 16) + 12,
             },
           ]}
         >
@@ -91,6 +97,10 @@ export function ProjectEditModal({
             <Text style={[styles.errorText, { color: colors.danger }]}>
               {error}
             </Text>
+          ) : isOffline ? (
+            <Text style={[styles.errorText, { color: colors.accentAmber }]}>
+              Connect to the internet to save metadata changes.
+            </Text>
           ) : null}
 
           <TextInput
@@ -98,7 +108,9 @@ export function ProjectEditModal({
             placeholder="Project name"
             value={title}
             onChangeText={setTitle}
+            editable={!isOffline && !saving}
             maxLength={100}
+            style={isOffline ? { opacity: 0.6 } : undefined}
           />
 
           <TextInput
@@ -106,10 +118,14 @@ export function ProjectEditModal({
             placeholder="Short summary of your app"
             value={description}
             onChangeText={setDescription}
+            editable={!isOffline && !saving}
             multiline
             numberOfLines={3}
             maxLength={500}
-            style={{ minHeight: 80, textAlignVertical: 'top' }}
+            style={[
+              { minHeight: 80, textAlignVertical: 'top' },
+              isOffline ? { opacity: 0.6 } : undefined,
+            ]}
           />
 
           <View style={styles.actions}>
@@ -120,8 +136,9 @@ export function ProjectEditModal({
               style={{ flex: 1 }}
             />
             <Button
-              title="Save changes"
+              title={isOffline ? 'Offline' : 'Save changes'}
               onPress={handleSave}
+              disabled={isOffline}
               loading={saving}
               style={{ flex: 1 }}
             />
@@ -145,8 +162,8 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
-    padding: Spacing.lg,
-    paddingBottom: Platform.OS === 'ios' ? 36 : Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
   },
   header: {
     flexDirection: 'row',

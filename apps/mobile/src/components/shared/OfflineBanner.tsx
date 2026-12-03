@@ -1,85 +1,134 @@
-import React, { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WifiOff } from 'lucide-react-native';
+import { Wifi, WifiOff } from 'lucide-react-native';
+import { useSegments } from 'expo-router';
 import { useNetwork } from '../../hooks/use-network';
 import { useTheme } from '../../hooks/use-theme';
-import { Spacing } from '../../constants/theme';
+import { useNotificationStore } from '../../stores/notification-store';
+import { Radius, Spacing } from '../../constants/theme';
+
+const RECONNECT_FLASH_MS = 1500;
 
 export function OfflineBanner() {
   const { isConnected } = useNetwork();
+  const segments = useSegments();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const activeNotification = useNotificationStore((s) => s.activeBanner);
 
-  const progress = useSharedValue(isConnected ? 0 : 1);
+  const [dismissed, setDismissed] = useState(false);
+  const [showReconnected, setShowReconnected] = useState(false);
+  const wasOfflineRef = useRef(false);
+
+  const opacity = useSharedValue(0);
+  const translateY = useSharedValue(-16);
 
   useEffect(() => {
-    progress.value = withTiming(isConnected ? 0 : 1, { duration: 220 });
-  }, [isConnected, progress]);
+    if (!isConnected) {
+      wasOfflineRef.current = true;
+      setDismissed(false);
+      setShowReconnected(false);
+      return;
+    }
+
+    if (wasOfflineRef.current) {
+      wasOfflineRef.current = false;
+      setDismissed(false);
+      setShowReconnected(true);
+      const timer = setTimeout(() => {
+        setShowReconnected(false);
+      }, RECONNECT_FLASH_MS);
+      return () => clearTimeout(timer);
+    }
+  }, [isConnected]);
+
+  const onProjectRoute = segments[0] === 'project';
+  const isVisible =
+    !onProjectRoute &&
+    !activeNotification &&
+    ((!isConnected && !dismissed) || showReconnected);
+
+  useEffect(() => {
+    opacity.value = withTiming(isVisible ? 1 : 0, { duration: 180 });
+    translateY.value = withTiming(isVisible ? 0 : -16, { duration: 200 });
+  }, [isVisible, opacity, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ translateY: (1 - progress.value) * -12 }],
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
   }));
 
-  if (isConnected) {
+  if (!isVisible) {
     return null;
   }
 
+  const isOnlineToast = showReconnected && isConnected;
+
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        animatedStyle,
-        {
-          paddingTop: insets.top + 6,
-          backgroundColor: isDark ? '#271A12' : '#FEF3C7',
-          borderBottomColor: isDark
-            ? 'rgba(229, 141, 53, 0.35)'
-            : 'rgba(217, 119, 6, 0.3)',
-        },
-      ]}
+    <View
+      pointerEvents="box-none"
+      style={[styles.overlay, { top: insets.top + 8 }]}
     >
-      <View style={styles.row}>
-        <WifiOff size={15} color={colors.accentAmber} strokeWidth={2.2} />
-        <View style={styles.textWrap}>
-          <Text style={[styles.title, { color: colors.text }]}>
-            No internet connection
+      <Animated.View style={animatedStyle}>
+        <Pressable
+          onPress={() => {
+            if (!isOnlineToast) setDismissed(true);
+          }}
+          style={({ pressed }) => [
+            styles.pill,
+            {
+              backgroundColor: colors.surface,
+              borderColor: isOnlineToast
+                ? colors.borderFocus
+                : colors.borderFocus,
+              shadowColor: isDark ? '#000000' : '#09090B',
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}
+        >
+          {isOnlineToast ? (
+            <Wifi size={13} color={colors.success} strokeWidth={2.2} />
+          ) : (
+            <WifiOff size={13} color={colors.accentAmber} strokeWidth={2.2} />
+          )}
+          <Text style={[styles.text, { color: colors.text }]}>
+            {isOnlineToast ? 'Back online' : 'Offline'}
           </Text>
-          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Showing cached data · Prompts will queue automatically
-          </Text>
-        </View>
-      </View>
-    </Animated.View>
+        </Pressable>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    paddingBottom: 10,
-    paddingHorizontal: Spacing.md,
-    borderBottomWidth: 1,
+  overlay: {
+    position: 'absolute',
+    left: Spacing.md,
+    right: Spacing.md,
+    zIndex: 9990,
+    alignItems: 'center',
   },
-  row: {
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    elevation: 6,
   },
-  textWrap: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 13,
+  text: {
+    fontSize: 12.5,
     fontWeight: '600',
-  },
-  subtitle: {
-    fontSize: 11.5,
-    marginTop: 1,
   },
 });

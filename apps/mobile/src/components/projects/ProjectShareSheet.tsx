@@ -10,6 +10,7 @@ import {
   Share,
   Animated,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import {
@@ -19,11 +20,13 @@ import {
   Copy,
   Check,
   Share2,
-  Rocket,
 } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { Radius, Spacing } from '../../constants/theme';
 import { request, config } from '../../lib/api';
+import { networkManager } from '../../lib/network';
+import { CACHE_KEYS, mmkv } from '../../lib/storage';
+import type { ProjectBuild } from '../../types/build';
 
 interface ProjectShareSheetProps {
   visible: boolean;
@@ -51,6 +54,7 @@ export function ProjectShareSheet({
   onOpenBuilds,
 }: ProjectShareSheetProps) {
   const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const slideAnim = useRef(new Animated.Value(280)).current;
 
   const [resolvedExpoUrl, setResolvedExpoUrl] = useState<string | null>(
@@ -62,11 +66,8 @@ export function ProjectShareSheet({
   const [resolvingTunnel, setResolvingTunnel] = useState(false);
 
   const [apkUrl, setApkUrl] = useState<string | null>(null);
-  const [fetchingApk, setFetchingApk] = useState(false);
-  const [noBuildFound, setNoBuildFound] = useState(false);
-
   const [copiedType, setCopiedType] = useState<'expo' | 'apk' | null>(null);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [expoHint, setExpoHint] = useState<string | null>(null);
 
   useEffect(() => {
     setResolvedExpoUrl(expoUrl || null);
@@ -76,9 +77,36 @@ export function ProjectShareSheet({
   useEffect(() => {
     if (!visible) return;
 
+    let cancelled = false;
     setCopiedType(null);
-    setStatusMessage(null);
-    setNoBuildFound(false);
+    setExpoHint(null);
+
+    const cachedDetail = projectId
+      ? mmkv.getObject<{ expoUrl?: string; tunnelUrl?: string }>(
+          CACHE_KEYS.projectDetail(projectId)
+        )
+      : null;
+    const cachedBuilds = projectId
+      ? mmkv.getObject<ProjectBuild[]>(CACHE_KEYS.builds(projectId))
+      : null;
+
+    const initialExpo = expoUrl || cachedDetail?.expoUrl || null;
+    const initialTunnel = tunnelUrl || cachedDetail?.tunnelUrl || null;
+    setResolvedExpoUrl(initialExpo);
+    setResolvedTunnelUrl(initialTunnel);
+
+    const findFinishedApk = (list?: ProjectBuild[] | null) =>
+      Array.isArray(list)
+        ? list.find(
+            (b) =>
+              b.status === 'FINISHED' &&
+              Boolean(b.artifactUrl) &&
+              (!b.buildType || b.buildType === 'APK')
+          )
+        : undefined;
+
+    const cachedFinished = findFinishedApk(cachedBuilds);
+    setApkUrl(cachedFinished?.artifactUrl || null);
 
     slideAnim.setValue(280);
     Animated.spring(slideAnim, {
@@ -89,42 +117,63 @@ export function ProjectShareSheet({
       useNativeDriver: true,
     }).start();
 
-    // Auto-resolve Expo tunnel URL if missing so sharing works from any tab
-    if (!expoUrl && !tunnelUrl && projectId) {
-      let cancelled = false;
-      setResolvingTunnel(true);
-      request<{
-        success: boolean;
-        url?: string;
-        expoUrl?: string;
-        tunnelUrl?: string;
-      }>({
-        endpoint: `/api/projects/ping/${projectId}`,
+    if (projectId && networkManager.getIsOnline()) {
+      // Auto-resolve Expo tunnel URL when online if not yet known
+      if (!initialExpo && !initialTunnel) {
+        setResolvingTunnel(true);
+        request<{
+          success: boolean;
+          url?: string;
+          expoUrl?: string;
+          tunnelUrl?: string;
+        }>({
+          endpoint: `/api/projects/ping/${projectId}`,
+          baseUrl: config.backendUrl,
+          method: 'GET',
+        })
+          .then(({ data }) => {
+            if (cancelled || !data) return;
+            if (data.expoUrl) setResolvedExpoUrl(data.expoUrl);
+            if (data.tunnelUrl) setResolvedTunnelUrl(data.tunnelUrl);
+            if (data.url || data.tunnelUrl || data.expoUrl) {
+              const resolved = {
+                ...(data.url ? { url: data.url } : {}),
+                ...(data.tunnelUrl ? { tunnelUrl: data.tunnelUrl } : {}),
+                ...(data.expoUrl ? { expoUrl: data.expoUrl } : {}),
+              };
+              mmkv.setObject(CACHE_KEYS.projectDetail(projectId), {
+                ...cachedDetail,
+                ...resolved,
+              });
+              onUrlResolved?.(resolved);
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (!cancelled) setResolvingTunnel(false);
+          });
+      }
+
+      // Check builds so Download APK Link only renders when a finished APK exists
+      request<{ success: boolean; builds?: ProjectBuild[] }>({
+        endpoint: `/api/projects/${projectId}/builds`,
         baseUrl: config.backendUrl,
         method: 'GET',
       })
         .then(({ data }) => {
-          if (cancelled || !data) return;
-          if (data.expoUrl) setResolvedExpoUrl(data.expoUrl);
-          if (data.tunnelUrl) setResolvedTunnelUrl(data.tunnelUrl);
-          if (data.url || data.tunnelUrl || data.expoUrl) {
-            onUrlResolved?.({
-              ...(data.url ? { url: data.url } : {}),
-              ...(data.tunnelUrl ? { tunnelUrl: data.tunnelUrl } : {}),
-              ...(data.expoUrl ? { expoUrl: data.expoUrl } : {}),
-            });
-          }
+          if (cancelled || !data?.success || !Array.isArray(data.builds)) return;
+          mmkv.setObject(CACHE_KEYS.builds(projectId), data.builds);
+          mmkv.setTimestamp(`builds:${projectId}`);
+          const finished = findFinishedApk(data.builds);
+          setApkUrl(finished?.artifactUrl || null);
         })
-        .catch(() => {})
-        .finally(() => {
-          if (!cancelled) setResolvingTunnel(false);
-        });
-
-      return () => {
-        cancelled = true;
-      };
+        .catch(() => {});
     }
-  }, [visible, projectId]);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, projectId, expoUrl, tunnelUrl]);
 
   const triggerHaptic = (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (Platform.OS !== 'web') {
@@ -144,15 +193,10 @@ export function ProjectShareSheet({
     } catch {}
   };
 
-  const copyLink = async (
-    link: string,
-    type: 'expo' | 'apk',
-    confirmMsg: string
-  ) => {
+  const copyLink = async (link: string, type: 'expo' | 'apk') => {
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     await Clipboard.setStringAsync(link);
     setCopiedType(type);
-    setStatusMessage(confirmMsg);
     setTimeout(() => {
       setCopiedType((prev) => (prev === type ? null : prev));
     }, 2000);
@@ -163,14 +207,17 @@ export function ProjectShareSheet({
   const handleExpoAction = async (mode: 'copy' | 'share') => {
     if (resolvingTunnel) return;
     if (!activeExpoLink) {
-      setStatusMessage(
-        'Expo dev server is still starting. Try again in a moment or check Preview.'
+      setExpoHint(
+        networkManager.getIsOnline()
+          ? 'Dev server still starting...'
+          : 'Connect to load Expo link'
       );
+      setTimeout(() => setExpoHint(null), 2200);
       return;
     }
 
     if (mode === 'copy') {
-      await copyLink(activeExpoLink, 'expo', 'Expo Go link copied to clipboard.');
+      await copyLink(activeExpoLink, 'expo');
     } else {
       triggerHaptic();
       await openNativeShare(
@@ -180,65 +227,14 @@ export function ProjectShareSheet({
     }
   };
 
-  const resolveApkUrl = async (): Promise<string | null> => {
-    if (apkUrl) return apkUrl;
-    if (fetchingApk) return null;
-
-    setFetchingApk(true);
-    setStatusMessage(null);
-    setNoBuildFound(false);
-
-    try {
-      const { data } = await request<{ success: boolean; builds?: any[] }>({
-        endpoint: `/api/projects/${projectId}/builds`,
-        baseUrl: config.backendUrl,
-        method: 'GET',
-      });
-
-      if (data.success && Array.isArray(data.builds)) {
-        const finished = data.builds.find(
-          (b) => b.status === 'FINISHED' && b.artifactUrl
-        );
-        if (finished?.artifactUrl) {
-          setApkUrl(finished.artifactUrl);
-          return finished.artifactUrl;
-        }
-
-        const active = data.builds.some(
-          (b) => b.status === 'IN_PROGRESS' || b.status === 'QUEUED'
-        );
-        if (active) {
-          setStatusMessage(
-            'An APK build is currently in progress. Check Deployments shortly.'
-          );
-          setNoBuildFound(true);
-          return null;
-        }
-      }
-
-      setStatusMessage(
-        'No finished APK build found yet. Start a cloud build to share an APK.'
-      );
-      setNoBuildFound(true);
-      return null;
-    } catch {
-      setStatusMessage('Could not check cloud builds right now.');
-      return null;
-    } finally {
-      setFetchingApk(false);
-    }
-  };
-
   const handleApkAction = async (mode: 'copy' | 'share') => {
-    if (fetchingApk) return;
-    const link = await resolveApkUrl();
-    if (!link) return;
+    if (!apkUrl) return;
 
     if (mode === 'copy') {
-      await copyLink(link, 'apk', 'APK download link copied to clipboard.');
+      await copyLink(apkUrl, 'apk');
     } else {
       triggerHaptic();
-      await openNativeShare(link, `${projectTitle || 'Anvilly App'} (APK)`);
+      await openNativeShare(apkUrl, `${projectTitle || 'Anvilly App'} (APK)`);
     }
   };
 
@@ -246,6 +242,7 @@ export function ProjectShareSheet({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="fade"
       onRequestClose={onClose}
     >
@@ -257,6 +254,7 @@ export function ProjectShareSheet({
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, 16) + 16,
               transform: [{ translateY: slideAnim }],
             },
           ]}
@@ -294,44 +292,6 @@ export function ProjectShareSheet({
             </Pressable>
           </View>
 
-          {statusMessage && (
-            <View
-              style={[
-                styles.statusPill,
-                {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Text style={[styles.statusText, { color: colors.textSecondary }]}>
-                {statusMessage}
-              </Text>
-              {noBuildFound && onOpenBuilds && (
-                <Pressable
-                  onPress={() => {
-                    triggerHaptic();
-                    onOpenBuilds();
-                  }}
-                  style={[
-                    styles.buildsShortcutBtn,
-                    {
-                      backgroundColor: isDark
-                        ? 'rgba(129, 140, 248, 0.16)'
-                        : 'rgba(79, 70, 229, 0.1)',
-                      borderColor: isDark
-                        ? 'rgba(129, 140, 248, 0.35)'
-                        : 'rgba(79, 70, 229, 0.25)',
-                    },
-                  ]}
-                >
-                  <Rocket size={12} color="#818CF8" />
-                  <Text style={styles.buildsShortcutText}>Deployments</Text>
-                </Pressable>
-              )}
-            </View>
-          )}
-
           {/* Option 1: Expo Go Link */}
           <View
             style={[
@@ -366,12 +326,26 @@ export function ProjectShareSheet({
                 Expo Go Link
               </Text>
               <Text
-                style={[styles.optionSub, { color: colors.textSecondary }]}
+                style={[
+                  styles.optionSub,
+                  {
+                    color:
+                      copiedType === 'expo'
+                        ? colors.success
+                        : expoHint
+                          ? colors.accentAmber
+                          : colors.textSecondary,
+                  },
+                ]}
                 numberOfLines={1}
               >
-                {resolvingTunnel
-                  ? 'Checking tunnel...'
-                  : activeExpoLink || 'Test live in Expo Go app'}
+                {copiedType === 'expo'
+                  ? 'Copied to clipboard'
+                  : expoHint
+                    ? expoHint
+                    : resolvingTunnel
+                      ? 'Checking tunnel...'
+                      : activeExpoLink || 'Test live in Expo Go app'}
               </Text>
             </View>
             <View style={styles.optionActions}>
@@ -387,6 +361,7 @@ export function ProjectShareSheet({
                       copiedType === 'expo'
                         ? 'rgba(16, 185, 129, 0.45)'
                         : colors.border,
+                    opacity: !activeExpoLink && !resolvingTunnel ? 0.55 : 1,
                   },
                   pressed && { opacity: 0.65 },
                 ]}
@@ -408,6 +383,7 @@ export function ProjectShareSheet({
                     {
                       backgroundColor: colors.primary,
                       borderColor: colors.primary,
+                      opacity: !activeExpoLink && !resolvingTunnel ? 0.55 : 1,
                     },
                     pressed && { opacity: 0.8 },
                   ]}
@@ -418,91 +394,95 @@ export function ProjectShareSheet({
             </View>
           </View>
 
-          {/* Option 2: Download APK Link */}
-          <View
-            style={[
-              styles.optionCard,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border,
-              },
-            ]}
-          >
+          {/* Option 2: Download APK Link (only shown when a finished APK build exists) */}
+          {apkUrl ? (
             <View
               style={[
-                styles.optionIcon,
+                styles.optionCard,
                 {
-                  backgroundColor: isDark
-                    ? 'rgba(16, 185, 129, 0.14)'
-                    : 'rgba(16, 185, 129, 0.08)',
-                  borderColor: isDark
-                    ? 'rgba(16, 185, 129, 0.3)'
-                    : 'rgba(16, 185, 129, 0.25)',
+                  backgroundColor: colors.background,
+                  borderColor: colors.border,
                 },
               ]}
             >
-              {fetchingApk ? (
-                <ActivityIndicator size="small" color="#10B981" />
-              ) : (
-                <Download size={17} color="#10B981" strokeWidth={1.8} />
-              )}
-            </View>
-            <View style={styles.optionTextWrap}>
-              <Text style={[styles.optionTitle, { color: colors.text }]}>
-                Download APK Link
-              </Text>
-              <Text
-                style={[styles.optionSub, { color: colors.textSecondary }]}
-                numberOfLines={1}
-              >
-                {apkUrl
-                  ? 'Installable Android package ready'
-                  : 'Share or copy Android APK URL'}
-              </Text>
-            </View>
-            <View style={styles.optionActions}>
-              <Pressable
-                onPress={() => handleApkAction('copy')}
-                disabled={fetchingApk}
-                hitSlop={6}
-                style={({ pressed }) => [
-                  styles.actionIconBtn,
+              <View
+                style={[
+                  styles.optionIcon,
                   {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor:
-                      copiedType === 'apk'
-                        ? 'rgba(16, 185, 129, 0.45)'
-                        : colors.border,
+                    backgroundColor: isDark
+                      ? 'rgba(16, 185, 129, 0.14)'
+                      : 'rgba(16, 185, 129, 0.08)',
+                    borderColor: isDark
+                      ? 'rgba(16, 185, 129, 0.3)'
+                      : 'rgba(16, 185, 129, 0.25)',
                   },
-                  pressed && { opacity: 0.65 },
                 ]}
               >
-                {copiedType === 'apk' ? (
-                  <Check size={14} color="#10B981" strokeWidth={2.4} />
-                ) : (
-                  <Copy size={14} color={colors.textSecondary} />
-                )}
-              </Pressable>
-
-              {Platform.OS !== 'web' && (
+                <Download size={17} color="#10B981" strokeWidth={1.8} />
+              </View>
+              <View style={styles.optionTextWrap}>
+                <Text style={[styles.optionTitle, { color: colors.text }]}>
+                  Download APK Link
+                </Text>
+                <Text
+                  style={[
+                    styles.optionSub,
+                    {
+                      color:
+                        copiedType === 'apk'
+                          ? colors.success
+                          : colors.textSecondary,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {copiedType === 'apk'
+                    ? 'Copied to clipboard'
+                    : 'Installable Android package ready'}
+                </Text>
+              </View>
+              <View style={styles.optionActions}>
                 <Pressable
-                  onPress={() => handleApkAction('share')}
-                  disabled={fetchingApk}
+                  onPress={() => handleApkAction('copy')}
                   hitSlop={6}
                   style={({ pressed }) => [
                     styles.actionIconBtn,
                     {
-                      backgroundColor: colors.primary,
-                      borderColor: colors.primary,
+                      backgroundColor: colors.surfaceElevated,
+                      borderColor:
+                        copiedType === 'apk'
+                          ? 'rgba(16, 185, 129, 0.45)'
+                          : colors.border,
                     },
-                    pressed && { opacity: 0.8 },
+                    pressed && { opacity: 0.65 },
                   ]}
                 >
-                  <Share2 size={14} color={colors.primaryText} strokeWidth={2} />
+                  {copiedType === 'apk' ? (
+                    <Check size={14} color="#10B981" strokeWidth={2.4} />
+                  ) : (
+                    <Copy size={14} color={colors.textSecondary} />
+                  )}
                 </Pressable>
-              )}
+
+                {Platform.OS !== 'web' && (
+                  <Pressable
+                    onPress={() => handleApkAction('share')}
+                    hitSlop={6}
+                    style={({ pressed }) => [
+                      styles.actionIconBtn,
+                      {
+                        backgroundColor: colors.primary,
+                        borderColor: colors.primary,
+                      },
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <Share2 size={14} color={colors.primaryText} strokeWidth={2} />
+                  </Pressable>
+                )}
+              </View>
             </View>
-          </View>
+          ) : null}
         </Animated.View>
       </View>
     </Modal>
@@ -524,7 +504,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingHorizontal: Spacing.lg,
     paddingTop: 10,
-    paddingBottom: Platform.OS === 'ios' ? 38 : Spacing.xl,
     gap: 12,
   },
   handleBarWrap: {
@@ -562,36 +541,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  statusPill: {
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: '500',
-    flex: 1,
-    lineHeight: 17,
-  },
-  buildsShortcutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radius.full,
-    borderWidth: 1,
-  },
-  buildsShortcutText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#A5B4FC',
   },
   optionCard: {
     flexDirection: 'row',

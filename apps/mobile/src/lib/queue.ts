@@ -4,8 +4,9 @@ import { networkManager } from './network';
 import { createSSEClient } from './sse';
 import { CACHE_KEYS, mmkv } from './storage';
 import { useNotificationStore } from '../stores/notification-store';
+import type { CreateProjectPayload, Project, Template } from '../types/project';
 
-export interface QueuedAction {
+export interface QueuedPromptAction {
   id: string;
   type: 'send_prompt';
   projectId: string;
@@ -16,12 +17,31 @@ export interface QueuedAction {
   createdAt: number;
 }
 
+export interface QueuedCreateProjectAction {
+  id: string;
+  type: 'create_project';
+  prompt: string;
+  template: Template;
+  provider?: string;
+  credentialId?: string;
+  model?: string;
+  createdAt: number;
+}
+
+export type QueuedAction = QueuedPromptAction | QueuedCreateProjectAction;
+
+export type QueuedActionInput =
+  | Omit<QueuedPromptAction, 'id' | 'createdAt'>
+  | Omit<QueuedCreateProjectAction, 'id' | 'createdAt'>;
+
 const MAX_QUEUE_SIZE = 20;
 
-export type ActiveChatDispatcher = (action: QueuedAction) => Promise<boolean>;
+export type ActiveChatDispatcher = (action: QueuedPromptAction) => Promise<boolean>;
+export type ProjectCreationRunner = (payload: CreateProjectPayload) => Promise<Project>;
 
 let activeChatDispatcher: ActiveChatDispatcher | null = null;
 let onProjectQueueSettled: ((projectId: string) => void) | null = null;
+let projectCreationRunner: ProjectCreationRunner | null = null;
 
 export function registerQueueHandlers(handlers: {
   dispatchIfActive: ActiveChatDispatcher;
@@ -29,6 +49,10 @@ export function registerQueueHandlers(handlers: {
 }): void {
   activeChatDispatcher = handlers.dispatchIfActive;
   onProjectQueueSettled = handlers.onSettled;
+}
+
+export function registerProjectQueueRunner(runner: ProjectCreationRunner): void {
+  projectCreationRunner = runner;
 }
 
 function readStoredQueue(): QueuedAction[] {
@@ -60,7 +84,7 @@ export const useOfflineQueueStore = create<OfflineQueueState>((set) => ({
   setActiveActionId: (activeActionId) => set({ activeActionId }),
 }));
 
-async function sendHeadlessPrompt(action: QueuedAction): Promise<void> {
+async function sendHeadlessPrompt(action: QueuedPromptAction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     void createSSEClient({
       url: `${config.backendUrl}/api/projects/${action.projectId}`,
@@ -79,29 +103,31 @@ async function sendHeadlessPrompt(action: QueuedAction): Promise<void> {
 }
 
 class OfflineQueue {
-  enqueue(input: Omit<QueuedAction, 'id' | 'type' | 'createdAt'>): QueuedAction {
+  enqueue(input: QueuedActionInput): QueuedAction {
     const current = readStoredQueue();
     const last = current[current.length - 1];
+    const trimmedPrompt = input.prompt.trim();
 
-    // Prevent accidental double-tap duplicates
     if (
       last &&
-      last.projectId === input.projectId &&
-      last.prompt.trim() === input.prompt.trim()
+      last.type === input.type &&
+      last.prompt.trim() === trimmedPrompt &&
+      ((last.type === 'send_prompt' &&
+        input.type === 'send_prompt' &&
+        last.projectId === input.projectId) ||
+        (last.type === 'create_project' &&
+          input.type === 'create_project' &&
+          last.template === input.template))
     ) {
       return last;
     }
 
     const action: QueuedAction = {
+      ...input,
       id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      type: 'send_prompt',
-      projectId: input.projectId,
-      prompt: input.prompt.trim(),
-      provider: input.provider,
-      credentialId: input.credentialId,
-      model: input.model,
+      prompt: trimmedPrompt,
       createdAt: Date.now(),
-    };
+    } as QueuedAction;
 
     const next = [...current.slice(-(MAX_QUEUE_SIZE - 1)), action];
     writeStoredQueue(next);
@@ -116,7 +142,9 @@ class OfflineQueue {
   }
 
   removeForProject(projectId: string): void {
-    const next = readStoredQueue().filter((a) => a.projectId !== projectId);
+    const next = readStoredQueue().filter(
+      (a) => !(a.type === 'send_prompt' && a.projectId === projectId)
+    );
     writeStoredQueue(next);
     useOfflineQueueStore.getState().setItems(next);
   }
@@ -142,31 +170,93 @@ class OfflineQueue {
 
         try {
           useOfflineQueueStore.getState().setActiveActionId(action.id);
-          const handledInOpenChat = activeChatDispatcher
-            ? await activeChatDispatcher(action)
-            : false;
 
-          if (!handledInOpenChat) {
-            await sendHeadlessPrompt(action);
-            onProjectQueueSettled?.(action.projectId);
+          if (action.type === 'create_project') {
+            if (!projectCreationRunner) {
+              continue;
+            }
+
+            const newProject = await projectCreationRunner({
+              userPrompt: action.prompt,
+              template: action.template,
+              provider: action.provider,
+              credentialId: action.credentialId,
+              model: action.model,
+            });
+
+            // Remove creation entry immediately so it never duplicates if generation drops
+            this.dequeue(action.id);
+
+            let promptQueued = false;
+            try {
+              await sendHeadlessPrompt({
+                id: `${action.id}-init`,
+                type: 'send_prompt',
+                projectId: newProject.id,
+                prompt: action.prompt,
+                provider: action.provider,
+                credentialId: action.credentialId,
+                model: action.model,
+                createdAt: Date.now(),
+              });
+              onProjectQueueSettled?.(newProject.id);
+            } catch {
+              promptQueued = true;
+              this.enqueue({
+                type: 'send_prompt',
+                projectId: newProject.id,
+                prompt: action.prompt,
+                provider: action.provider,
+                credentialId: action.credentialId,
+                model: action.model,
+              });
+            }
+
+            useNotificationStore.getState().showBanner({
+              title: promptQueued ? 'Project Created' : 'Project Ready',
+              body:
+                newProject.title ||
+                (promptQueued
+                  ? 'Sandbox created. Prompt queued to run.'
+                  : 'Your queued project finished generating.'),
+              type: 'agent_done',
+              projectId: newProject.id,
+            });
+          } else {
+            const handledInOpenChat = activeChatDispatcher
+              ? await activeChatDispatcher(action)
+              : false;
+
+            if (!handledInOpenChat) {
+              await sendHeadlessPrompt(action);
+              onProjectQueueSettled?.(action.projectId);
+            }
+
+            this.dequeue(action.id);
           }
-
-          this.dequeue(action.id);
         } catch (err: any) {
           const status = typeof err?.status === 'number' ? err.status : 0;
 
-          // Network outage, server 5xx, or active lock conflict (409): keep in queue for retry
-          if (status === 0 || status === 409 || status >= 500 || !networkManager.getIsOnline()) {
+          if (
+            status === 0 ||
+            status === 409 ||
+            status >= 500 ||
+            !networkManager.getIsOnline()
+          ) {
             break;
           }
 
-          // Permanent 4xx error (e.g. deleted project or missing credential): drop to unblock queue
           this.dequeue(action.id);
           useNotificationStore.getState().showBanner({
-            title: 'Queued prompt failed',
-            body: err?.message || 'Unable to send queued message.',
+            title:
+              action.type === 'create_project'
+                ? 'Queued project failed'
+                : 'Queued prompt failed',
+            body: err?.message || 'Unable to complete queued action.',
             type: 'build_failed',
-            projectId: action.projectId,
+            ...(action.type === 'send_prompt'
+              ? { projectId: action.projectId }
+              : {}),
           });
         } finally {
           useOfflineQueueStore.getState().setActiveActionId(null);

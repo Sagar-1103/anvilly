@@ -8,8 +8,9 @@ import {
   Platform,
   ActivityIndicator,
   Pressable,
+  Alert,
 } from 'react-native';
-import { AlertCircle, Clock, X, Sparkles } from 'lucide-react-native';
+import { AlertCircle, CloudUpload, X, Sparkles, WifiOff } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { useNetwork } from '../../hooks/use-network';
 import { useChatStore } from '../../stores/chat-store';
@@ -22,7 +23,6 @@ import { ActionGroupCard, type GroupedActionItem } from './ActionGroupCard';
 import { AgentThinking } from './AgentThinking';
 import { ChatInput } from './ChatInput';
 import { ModelVaultModal } from '../modals/ModelVaultModal';
-import { StaleIndicator } from '../shared/StaleIndicator';
 import type { ChatMessage } from '../../types/chat';
 
 type TimelineItem =
@@ -42,10 +42,7 @@ export function ChatView() {
     isBusy,
     isLoadingHistory,
     isReconciling,
-    isStale,
-    lastFetchedAt,
     error,
-    loadProjectAndHistory,
     sendPrompt,
     answerQuestion,
     abortStreaming,
@@ -58,7 +55,10 @@ export function ChatView() {
   const projectQueuedItems = useMemo(
     () =>
       queueItems.filter(
-        (q) => q.projectId === currentProjectId && q.id !== activeQueueActionId
+        (q) =>
+          q.type === 'send_prompt' &&
+          q.projectId === currentProjectId &&
+          q.id !== activeQueueActionId
       ),
     [queueItems, currentProjectId, activeQueueActionId]
   );
@@ -148,19 +148,32 @@ export function ChatView() {
     scrollToBottom();
   }, [timelineItems.length, streamingText, liveActions.length, pendingQuestion]);
 
-  const handleSend = (prompt: string) => {
+  const handleSend = (prompt: string): boolean => {
     if (!selectedCred) {
+      if (!isConnected) {
+        Alert.alert(
+          'API Key Required',
+          'Connect to the internet once to add an API key before queueing messages.'
+        );
+        return false;
+      }
       setModelModalView('add');
       setShowModelModal(true);
-      return;
+      return false;
     }
 
-    sendPrompt(prompt, {
+    void sendPrompt(prompt, {
       provider: selectedCred.provider,
       credentialId: selectedCred.id,
       model: activeModel || selectedCred.model || undefined,
     });
+    return true;
   };
+
+  const isOfflineUncached =
+    !isConnected &&
+    messages.length === 0 &&
+    error === 'No internet connection';
 
   if (isLoadingHistory && messages.length === 0) {
     return (
@@ -180,7 +193,7 @@ export function ChatView() {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
     >
       {/* Error Banner */}
-      {error && (
+      {error && !isOfflineUncached && (
         <View
           style={[
             styles.errorBanner,
@@ -213,33 +226,22 @@ export function ChatView() {
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
-          <>
-            <StaleIndicator
-              lastFetchedAt={lastFetchedAt}
-              isStale={isStale}
-              onRefresh={() => {
-                if (currentProjectId) {
-                  void loadProjectAndHistory(currentProjectId);
-                }
-              }}
-            />
-            {isReconciling ? (
-              <View
-                style={[
-                  styles.syncPill,
-                  {
-                    backgroundColor: colors.surfaceElevated,
-                    borderColor: colors.border,
-                  },
-                ]}
-              >
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-                <Text style={[styles.syncText, { color: colors.textSecondary }]}>
-                  Syncing latest AI response...
-                </Text>
-              </View>
-            ) : null}
-          </>
+          isReconciling ? (
+            <View
+              style={[
+                styles.syncPill,
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+              <Text style={[styles.syncText, { color: colors.textSecondary }]}>
+                Syncing latest AI response...
+              </Text>
+            </View>
+          ) : undefined
         }
         renderItem={({ item }) => {
           if (item.kind === 'action-group') {
@@ -281,6 +283,7 @@ export function ChatView() {
                     answered: isAnswered,
                     selectedAnswer: selectedAns,
                   }}
+                  isOffline={!isConnected}
                   onAnswer={async (ans) => {
                     await answerQuestion(qData.questionId, ans);
                   }}
@@ -305,6 +308,7 @@ export function ChatView() {
               ) && (
                 <QnACard
                   question={pendingQuestion}
+                  isOffline={!isConnected}
                   onAnswer={async (ans) => {
                     await answerQuestion(pendingQuestion.questionId, ans);
                   }}
@@ -348,14 +352,14 @@ export function ChatView() {
                 </Text>
                 <View style={styles.queuedMetaRow}>
                   <View style={styles.queuedBadge}>
-                    <Clock size={11.5} color={colors.accentAmber} strokeWidth={2} />
+                    <CloudUpload size={11.5} color={colors.accentAmber} strokeWidth={2} />
                     <Text
                       style={[
                         styles.queuedBadgeText,
                         { color: colors.textSecondary },
                       ]}
                     >
-                      Queued · Waiting for network
+                      Queued
                     </Text>
                   </View>
                   <Pressable
@@ -370,25 +374,35 @@ export function ChatView() {
           </View>
         }
         ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <View
-              style={[
-                styles.emptyIconBox,
-                {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Sparkles size={24} color="#A5B4FC" />
+          projectQueuedItems.length > 0 ? undefined : (
+            <View style={styles.emptyContainer}>
+              <View
+                style={[
+                  styles.emptyIconBox,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                {isOfflineUncached ? (
+                  <WifiOff size={22} color={colors.textSecondary} strokeWidth={1.9} />
+                ) : (
+                  <Sparkles size={24} color="#A5B4FC" />
+                )}
+              </View>
+              <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                {isOfflineUncached
+                  ? 'Chat unavailable offline'
+                  : 'Workspace Initialized'}
+              </Text>
+              <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
+                {isOfflineUncached
+                  ? "Connect once to load this project's chat history. You can still queue prompts below."
+                  : 'Send a message below to build features, adjust styling, or inspect code.'}
+              </Text>
             </View>
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              Workspace Initialized
-            </Text>
-            <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-              Send a message below to build features, adjust styling, or inspect code.
-            </Text>
-          </View>
+          )
         }
       />
 

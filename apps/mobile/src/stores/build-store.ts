@@ -39,6 +39,18 @@ interface BuildState {
   clearBuildError: () => void;
 }
 
+function loadCachedExpoToken(): UserExpoTokenInfo | null {
+  return mmkv.getObject<UserExpoTokenInfo>(CACHE_KEYS.expoToken);
+}
+
+function persistExpoToken(token: UserExpoTokenInfo | null): void {
+  if (token) {
+    mmkv.setObject(CACHE_KEYS.expoToken, token);
+  } else {
+    mmkv.remove(CACHE_KEYS.expoToken);
+  }
+}
+
 export const useBuildStore = create<BuildState>((set, get) => ({
   builds: [],
   cachedProjectId: null,
@@ -49,14 +61,25 @@ export const useBuildStore = create<BuildState>((set, get) => ({
   cancelingBuildId: null,
   buildError: null,
 
-  expoToken: null,
+  expoToken: loadCachedExpoToken(),
   isLoadingToken: false,
   isSavingToken: false,
   isDeletingToken: false,
   tokenError: null,
 
   fetchExpoToken: async () => {
-    set({ isLoadingToken: true, tokenError: null });
+    const fallbackToken = get().expoToken ?? loadCachedExpoToken();
+
+    if (!networkManager.getIsOnline()) {
+      set({
+        expoToken: fallbackToken,
+        isLoadingToken: false,
+        tokenError: null,
+      });
+      return;
+    }
+
+    set({ isLoadingToken: !fallbackToken, tokenError: null });
     try {
       const { data } = await request<{
         success: boolean;
@@ -69,17 +92,28 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       });
 
       if (data.success) {
-        set({ expoToken: data.expoToken || null, isLoadingToken: false, tokenError: null });
+        const nextToken = data.expoToken || null;
+        persistExpoToken(nextToken);
+        set({ expoToken: nextToken, isLoadingToken: false, tokenError: null });
       } else {
         set({
-          expoToken: null,
+          expoToken: fallbackToken,
           isLoadingToken: false,
           tokenError: data.message || 'Failed to verify Expo token status',
         });
       }
     } catch (err: any) {
+      if (isNetworkError(err)) {
+        set({
+          expoToken: fallbackToken,
+          isLoadingToken: false,
+          tokenError: null,
+        });
+        return;
+      }
+
       set({
-        expoToken: null,
+        expoToken: fallbackToken,
         isLoadingToken: false,
         tokenError: err?.message || 'Failed to verify Expo token status',
       });
@@ -104,6 +138,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       });
 
       if (data.success && data.expoToken) {
+        persistExpoToken(data.expoToken);
         set({ expoToken: data.expoToken, isSavingToken: false });
         return true;
       }
@@ -131,6 +166,7 @@ export const useBuildStore = create<BuildState>((set, get) => ({
       });
 
       if (data.success) {
+        persistExpoToken(null);
         set({ expoToken: null, isDeletingToken: false });
         return true;
       }

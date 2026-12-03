@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import {
   X,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react-native';
 import { useProjectStore } from '../../stores/project-store';
 import { useTheme } from '../../hooks/use-theme';
+import { useNetwork } from '../../hooks/use-network';
 import { Radius, Spacing } from '../../constants/theme';
 import {
   PROVIDERS,
@@ -59,6 +61,9 @@ export function ModelVaultModal({
   } = useProjectStore();
 
   const { colors, isDark } = useTheme();
+  const { isConnected } = useNetwork();
+  const insets = useSafeAreaInsets();
+  const isOffline = !isConnected;
 
   const [modalView, setModalView] = useState<'picker' | 'vault' | 'add'>('picker');
   const [pickerProvider, setPickerProvider] = useState<string>('openai');
@@ -127,6 +132,10 @@ export function ModelVaultModal({
   };
 
   const handleSaveKey = async () => {
+    if (isOffline) {
+      setSaveKeyError('Connect to the internet to verify & save an API key.');
+      return;
+    }
     if (!addApiKey.trim()) {
       setSaveKeyError('Please enter an API key');
       return;
@@ -165,6 +174,7 @@ export function ModelVaultModal({
   };
 
   const handleDeleteCred = (id: string, providerName: string) => {
+    if (isOffline) return;
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     const executeDelete = async () => {
       setDeletingId(id);
@@ -199,6 +209,7 @@ export function ModelVaultModal({
     <Modal
       visible={visible}
       transparent
+      statusBarTranslucent
       animationType="slide"
       onRequestClose={onClose}
     >
@@ -213,6 +224,7 @@ export function ModelVaultModal({
             {
               backgroundColor: colors.surface,
               borderColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, 16) + 14,
             },
           ]}
         >
@@ -239,11 +251,18 @@ export function ModelVaultModal({
               <Text
                 style={[
                   styles.modalSubtitle,
-                  { color: colors.textSecondary },
+                  {
+                    color:
+                      isOffline && modalView !== 'picker'
+                        ? colors.accentAmber
+                        : colors.textSecondary,
+                  },
                 ]}
               >
                 {modalView === 'picker'
                   ? 'Choose an active model to generate projects'
+                  : isOffline
+                  ? 'Connect to internet to add or remove keys'
                   : modalView === 'vault'
                   ? 'Manage your encrypted provider keys'
                   : `Enter your ${getProviderDisplayName(addProvider)} API key`}
@@ -418,7 +437,9 @@ export function ModelVaultModal({
                       Add an API key for {getProviderDisplayName(pickerProvider)} to unlock its models and spin up isolated sandboxes.
                     </Text>
                     <Pressable
+                      disabled={isOffline}
                       onPress={() => {
+                        if (isOffline) return;
                         triggerHaptic();
                         setAddProvider(pickerProvider);
                         setAddModel(getProviderDefaultModel(pickerProvider));
@@ -427,6 +448,7 @@ export function ModelVaultModal({
                       style={[
                         styles.missingKeyAddBtn,
                         { backgroundColor: colors.primary },
+                        isOffline && { opacity: 0.45 },
                       ]}
                     >
                       <Plus
@@ -440,7 +462,9 @@ export function ModelVaultModal({
                           { color: colors.primaryText },
                         ]}
                       >
-                        Add {getProviderDisplayName(pickerProvider)} Key
+                        {isOffline
+                          ? 'Connect to add key'
+                          : `Add ${getProviderDisplayName(pickerProvider)} Key`}
                       </Text>
                     </Pressable>
                   </View>
@@ -485,14 +509,19 @@ export function ModelVaultModal({
                     Saved Provider Keys ({credentials.length})
                   </Text>
                   <Pressable
+                    disabled={isOffline}
                     onPress={() => {
+                      if (isOffline) return;
                       triggerHaptic();
                       setAddProvider('openai');
                       setAddModel(getProviderDefaultModel('openai'));
                       setModalView('add');
                     }}
                     hitSlop={8}
-                    style={styles.vaultAddKeyLink}
+                    style={[
+                      styles.vaultAddKeyLink,
+                      isOffline && { opacity: 0.38 },
+                    ]}
                   >
                     <Plus size={13} color={colors.text} strokeWidth={2.2} />
                     <Text
@@ -534,13 +563,16 @@ export function ModelVaultModal({
                       Add an API key from OpenAI, DeepSeek, or OpenRouter to forge apps.
                     </Text>
                     <Pressable
+                      disabled={isOffline}
                       onPress={() => {
+                        if (isOffline) return;
                         triggerHaptic();
                         setModalView('add');
                       }}
                       style={[
                         styles.emptyAddBtn,
                         { backgroundColor: colors.primary },
+                        isOffline && { opacity: 0.45 },
                       ]}
                     >
                       <Plus
@@ -554,7 +586,7 @@ export function ModelVaultModal({
                           { color: colors.primaryText },
                         ]}
                       >
-                        Add your first key
+                        {isOffline ? 'Connect to add key' : 'Add your first key'}
                       </Text>
                     </Pressable>
                   </View>
@@ -618,9 +650,12 @@ export function ModelVaultModal({
                             getProviderDisplayName(cred.provider)
                           )
                         }
-                        disabled={deletingId === cred.id}
+                        disabled={isOffline || deletingId === cred.id}
                         hitSlop={8}
-                        style={styles.savedKeyDeleteBtn}
+                        style={[
+                          styles.savedKeyDeleteBtn,
+                          isOffline && { opacity: 0.35 },
+                        ]}
                       >
                         {deletingId === cred.id ? (
                           <ActivityIndicator
@@ -771,6 +806,7 @@ export function ModelVaultModal({
                     {
                       backgroundColor: colors.background,
                       borderColor: colors.border,
+                      opacity: isOffline ? 0.55 : 1,
                     },
                   ]}
                 >
@@ -780,6 +816,7 @@ export function ModelVaultModal({
                       setAddApiKey(t);
                       if (saveKeyError) setSaveKeyError(null);
                     }}
+                    editable={!isOffline && !isSavingKey}
                     placeholder={currentAddProviderConfig.placeholder}
                     placeholderTextColor={colors.textMuted}
                     secureTextEntry={!showAddKeySecret}
@@ -823,12 +860,14 @@ export function ModelVaultModal({
                     {
                       backgroundColor: colors.background,
                       borderColor: colors.border,
+                      opacity: isOffline ? 0.55 : 1,
                     },
                   ]}
                 >
                   <NativeTextInput
                     value={addLabel}
                     onChangeText={setAddLabel}
+                    editable={!isOffline && !isSavingKey}
                     placeholder="e.g. Personal Key, Work Account"
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="words"
@@ -839,11 +878,11 @@ export function ModelVaultModal({
                 {/* Save Button */}
                 <Pressable
                   onPress={handleSaveKey}
-                  disabled={isSavingKey || !addApiKey.trim()}
+                  disabled={isOffline || isSavingKey || !addApiKey.trim()}
                   style={[
                     styles.saveKeyBtn,
                     { backgroundColor: colors.primary },
-                    (isSavingKey || !addApiKey.trim()) &&
+                    (isOffline || isSavingKey || !addApiKey.trim()) &&
                       styles.saveKeyBtnDisabled,
                   ]}
                 >
@@ -859,7 +898,7 @@ export function ModelVaultModal({
                         { color: colors.primaryText },
                       ]}
                     >
-                      Save & Activate Key
+                      {isOffline ? 'Connect to Save Key' : 'Save & Activate Key'}
                     </Text>
                   )}
                 </Pressable>
@@ -951,7 +990,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   modalScrollContent: {
-    paddingBottom: Spacing.xxl + 24,
+    paddingBottom: Spacing.md,
   },
   tabContentBlock: {
     gap: 6,

@@ -13,6 +13,7 @@ import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useProjectStore } from '../../stores/project-store';
 import { useNetwork } from '../../hooks/use-network';
+import { offlineQueue } from '../../lib/queue';
 import type { Project, Template, UserCredential } from '../../types/project';
 import { Radius, Spacing } from '../../constants/theme';
 import { useTheme } from '../../hooks/use-theme';
@@ -24,6 +25,8 @@ import { RecentProjectsSection } from '../../components/create/RecentProjectsSec
 import { ProjectActionSheet } from '../../components/projects/ProjectActionSheet';
 import { ProjectEditModal } from '../../components/projects/ProjectEditModal';
 import { DeleteConfirmModal } from '../../components/projects/DeleteConfirmModal';
+import { ProjectShareSheet } from '../../components/projects/ProjectShareSheet';
+import { useProjectShare } from '../../hooks/use-project-share';
 import { AppAlert, type AppAlertConfig } from '../../components/ui/AppAlert';
 
 export default function CreateProjectScreen() {
@@ -55,6 +58,8 @@ export default function CreateProjectScreen() {
   const [deletingProject, setDeletingProject] = useState<Project | null>(null);
   const [refreshingProjectId, setRefreshingProjectId] = useState<string | null>(null);
   const [appAlert, setAppAlert] = useState<AppAlertConfig | null>(null);
+  const { shareProject, closeShareSheet, handleShareProject } =
+    useProjectShare(setAppAlert);
 
   const handleRefreshThumbnail = async (target: Project) => {
     if (refreshingProjectId) return;
@@ -125,6 +130,11 @@ export default function CreateProjectScreen() {
   };
 
   const handleOpenModal = (view: 'picker' | 'vault' | 'add' = 'picker') => {
+    if (!isConnected && (view === 'add' || credentials.length === 0)) {
+      triggerHaptic();
+      setError('Connect to the internet to add an API key first.');
+      return;
+    }
     triggerHaptic();
     setModalView(view);
     setShowModal(true);
@@ -132,15 +142,30 @@ export default function CreateProjectScreen() {
 
   const handleCreate = async () => {
     if (!prompt.trim() || creating) return;
-    if (!isConnected) {
-      setError('Internet connection is required to create a new sandbox.');
-      return;
-    }
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
 
     if (!selectedCred) {
+      if (!isConnected) {
+        setError('Connect to the internet to add an API key first.');
+        return;
+      }
       setError('Please add an API key before creating your project.');
       handleOpenModal('add');
+      return;
+    }
+
+    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
+
+    if (!isConnected) {
+      offlineQueue.enqueue({
+        type: 'create_project',
+        prompt: prompt.trim(),
+        template,
+        provider: selectedCred.provider,
+        credentialId: selectedCred.id,
+        model: activeModel || selectedCred.model || undefined,
+      });
+      setPrompt('');
+      setError(null);
       return;
     }
 
@@ -220,7 +245,7 @@ export default function CreateProjectScreen() {
             onOpenModelModal={handleOpenModal}
             onSubmit={handleCreate}
             isCreating={creating}
-            disabled={!isConnected}
+            isOffline={!isConnected}
           />
 
           {/* Dedicated "Your Projects" Section */}
@@ -255,12 +280,31 @@ export default function CreateProjectScreen() {
         project={actionProject}
         onClose={() => setActionProject(null)}
         onEdit={(target) => setEditingProject(target)}
+        onShare={(target) => {
+          void handleShareProject(target);
+        }}
         onRefreshThumbnail={handleRefreshThumbnail}
         onDelete={(target) => setDeletingProject(target)}
       />
 
+      {shareProject && (
+        <ProjectShareSheet
+          visible={!!shareProject}
+          onClose={closeShareSheet}
+          projectId={shareProject.id}
+          projectTitle={shareProject.title || undefined}
+          tunnelUrl={shareProject.tunnelUrl}
+          onOpenBuilds={() => {
+            const targetId = shareProject.id;
+            closeShareSheet();
+            router.push(`/project/${targetId}/builds` as any);
+          }}
+        />
+      )}
+
       <ProjectEditModal
         project={editingProject}
+        isOffline={!isConnected}
         onClose={() => setEditingProject(null)}
         onSave={updateProjectMetadata}
       />

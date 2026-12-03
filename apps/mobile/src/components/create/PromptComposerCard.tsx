@@ -36,7 +36,7 @@ export interface PromptComposerCardProps {
   onOpenModelModal: (view: 'picker' | 'vault' | 'add') => void;
   onSubmit: () => void;
   isCreating: boolean;
-  disabled?: boolean;
+  isOffline?: boolean;
 }
 
 export function PromptComposerCard({
@@ -51,13 +51,13 @@ export function PromptComposerCard({
   onOpenModelModal,
   onSubmit,
   isCreating,
-  disabled = false,
+  isOffline = false,
 }: PromptComposerCardProps) {
   const { colors, isDark } = useTheme();
 
   const isWeb = template === 'bun_react_shadcn';
   const currentSuggestions = isWeb ? WEB_SUGGESTIONS : MOBILE_SUGGESTIONS;
-  const canSend = prompt.trim().length > 0 && !isCreating && !disabled;
+  const canSend = prompt.trim().length > 0 && !isCreating;
 
   const placeholderText = isWeb
     ? 'Build a modern developer portfolio with an interactive project showcase...'
@@ -298,7 +298,7 @@ export function PromptComposerCard({
             )}
           </View>
 
-          {/* Send Button */}
+          {/* Send or Queue Button */}
           <Pressable
             onPress={onSubmit}
             disabled={!canSend}
@@ -307,9 +307,15 @@ export function PromptComposerCard({
               styles.sendBtn,
               {
                 backgroundColor: canSend
-                  ? colors.primary
+                  ? isOffline
+                    ? colors.accentAmber
+                    : colors.primary
                   : colors.surfaceElevated,
-                borderColor: canSend ? colors.primary : colors.border,
+                borderColor: canSend
+                  ? isOffline
+                    ? colors.accentAmber
+                    : colors.primary
+                  : colors.border,
               },
               pressed &&
                 canSend && {
@@ -326,7 +332,15 @@ export function PromptComposerCard({
             ) : (
               <ArrowUp
                 size={16}
-                color={canSend ? colors.primaryText : colors.textMuted}
+                color={
+                  canSend
+                    ? isOffline
+                      ? isDark
+                        ? '#111114'
+                        : '#FFFFFF'
+                      : colors.primaryText
+                    : colors.textMuted
+                }
                 strokeWidth={2.4}
               />
             )}
@@ -421,9 +435,12 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   toolbarLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    marginRight: 8,
   },
   agentChip: {
     flexDirection: 'row',
@@ -433,15 +450,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: Radius.full,
-    maxWidth: 220,
+    flexShrink: 1,
   },
   agentChipText: {
     fontSize: 12,
     fontWeight: '500',
+    flexShrink: 1,
   },
   clearBtn: {
     paddingHorizontal: 4,
     paddingVertical: 4,
+    flexShrink: 0,
   },
   clearBtnText: {
     fontSize: 12,
@@ -453,5 +472,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
 });

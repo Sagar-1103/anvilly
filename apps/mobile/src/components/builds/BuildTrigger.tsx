@@ -25,6 +25,7 @@ export interface BuildTriggerProps {
   isLoadingToken?: boolean;
   hasActiveBuild: boolean;
   isTriggering: boolean;
+  isOffline?: boolean;
   onTriggerBuild: (type: BuildType) => void;
   onOpenTokenSetup: () => void;
 }
@@ -33,6 +34,7 @@ export function BuildTrigger({
   expoToken,
   hasActiveBuild,
   isTriggering,
+  isOffline = false,
   onTriggerBuild,
   onOpenTokenSetup,
 }: BuildTriggerProps) {
@@ -55,6 +57,7 @@ export function BuildTrigger({
   };
 
   const handlePrimaryPress = () => {
+    if (isOffline) return;
     if (!hasToken) {
       triggerHaptic();
       onOpenTokenSetup();
@@ -66,7 +69,8 @@ export function BuildTrigger({
   };
 
   const isApk = selectedType === 'APK';
-  const isBuildDisabled = hasToken && (hasActiveBuild || isTriggering);
+  const isBuildDisabled =
+    isOffline || (hasToken && (hasActiveBuild || isTriggering));
   const monoFont = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
 
   return (
@@ -185,7 +189,9 @@ export function BuildTrigger({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Manage Expo Access Token"
+          disabled={isOffline}
           onPress={() => {
+            if (isOffline) return;
             triggerHaptic();
             onOpenTokenSetup();
           }}
@@ -195,7 +201,8 @@ export function BuildTrigger({
               backgroundColor: colors.background,
               borderColor: colors.border,
             },
-            pressed && { backgroundColor: colors.surfaceElevated },
+            isOffline && { opacity: 0.5 },
+            pressed && !isOffline && { backgroundColor: colors.surfaceElevated },
           ]}
         >
           <View style={[styles.statusDot, { backgroundColor: colors.success }]} />
@@ -262,8 +269,21 @@ export function BuildTrigger({
             <ActivityIndicator size="small" color={colors.primaryText} />
           ) : !hasToken ? (
             <View style={styles.ctaRow}>
-              <Key size={15} color={colors.primaryText} strokeWidth={2} />
-              <Text style={[styles.ctaBtnText, { color: colors.primaryText }]}>
+              <Key
+                size={15}
+                color={!isBuildDisabled ? colors.primaryText : colors.textMuted}
+                strokeWidth={2}
+              />
+              <Text
+                style={[
+                  styles.ctaBtnText,
+                  {
+                    color: !isBuildDisabled
+                      ? colors.primaryText
+                      : colors.textMuted,
+                  },
+                ]}
+              >
                 Connect Expo Token
               </Text>
             </View>
@@ -283,11 +303,22 @@ export function BuildTrigger({
           )}
         </Pressable>
 
-        {!hasToken && (
-          <Text style={[styles.ctaCaption, { color: colors.textMuted }]}>
-            Requires an expo.dev personal access token
+        {!hasToken ? (
+          <Text
+            style={[
+              styles.ctaCaption,
+              { color: isOffline ? colors.accentAmber : colors.textMuted },
+            ]}
+          >
+            {isOffline
+              ? 'Connect to internet to link an Expo token'
+              : 'Requires an expo.dev personal access token'}
           </Text>
-        )}
+        ) : isOffline ? (
+          <Text style={[styles.ctaCaption, { color: colors.textMuted }]}>
+            Connect to internet to start a new build
+          </Text>
+        ) : null}
       </View>
     </View>
   );
