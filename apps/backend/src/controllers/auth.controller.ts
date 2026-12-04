@@ -169,7 +169,7 @@ export async function loginWithGoogle(req: Request): Promise<Response> {
  * Exchanges a GitHub authorization code from mobile and issues an Anvilly session JWT.
  */
 export async function loginWithGithub(req: Request): Promise<Response> {
-  if (!env.githubClientId || !env.githubClientSecret) {
+  if (!env.mobileGithubClientId || !env.mobileGithubClientSecret) {
     return Response.json(
       { success: false, message: "GitHub sign-in is not configured on the server" },
       { status: 503 }
@@ -195,8 +195,8 @@ export async function loginWithGithub(req: Request): Promise<Response> {
   try {
     const accessToken = await exchangeProviderCode({
       tokenUrl: "https://github.com/login/oauth/access_token",
-      clientId: env.githubClientId,
-      clientSecret: env.githubClientSecret,
+      clientId: env.mobileGithubClientId,
+      clientSecret: env.mobileGithubClientSecret,
       code: parsed.data.code,
       redirectUri: parsed.data.redirectUri,
     });

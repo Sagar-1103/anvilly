@@ -31,8 +31,8 @@ export const env = {
     isVercel: optionalEnv("VERCEL", "") === "1",
     googleClientId: optionalEnv("GOOGLE_CLIENT_ID", ""),
     googleClientSecret: optionalEnv("GOOGLE_CLIENT_SECRET", ""),
-    githubClientId: optionalEnv("AUTH_GITHUB_ID", ""),
-    githubClientSecret: optionalEnv("AUTH_GITHUB_SECRET", ""),
+    mobileGithubClientId: optionalEnv("MOBILE_GITHUB_CLIENT_ID", ""),
+    mobileGithubClientSecret: optionalEnv("MOBILE_GITHUB_CLIENT_SECRET", ""),
     discordClientId: optionalEnv("DISCORD_CLIENT_ID", ""),
     discordClientSecret: optionalEnv("DISCORD_CLIENT_SECRET", ""),
 }
