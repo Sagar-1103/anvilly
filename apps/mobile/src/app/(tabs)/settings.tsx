@@ -8,10 +8,12 @@ import {
   Platform,
   Switch,
   Linking,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect } from 'expo-router';
+import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import {
   Key,
@@ -24,12 +26,18 @@ import {
   AlertCircle,
   Sparkles,
   Trash2,
+  DownloadCloud,
 } from 'lucide-react-native';
 import { useAuthStore } from '../../stores/auth-store';
 import { useProjectStore } from '../../stores/project-store';
 import { useBuildStore } from '../../stores/build-store';
 import { clearUserCache, mmkv } from '../../lib/storage';
 import { offlineQueue } from '../../lib/queue';
+import {
+  canRunOtaUpdates,
+  getUpdateChannelLabel,
+  useUpdateStore,
+} from '../../lib/updates';
 import {
   useNotificationStore,
   type NotificationPreferences,
@@ -67,6 +75,30 @@ export default function SettingsScreen() {
   const { colors, isDark, themeMode, setThemeMode } = useTheme();
   const { isConnected } = useNetwork();
   const isOffline = !isConnected;
+  const {
+    isChecking: isCheckingUpdate,
+    isUpdateReady,
+    lastCheckStatus,
+    checkForUpdate,
+    openModal: openUpdateModal,
+  } = useUpdateStore();
+
+  const appVersion = Constants.expoConfig?.version || '1.0.0';
+  const updateChannel = getUpdateChannelLabel();
+  const canCheckOta = canRunOtaUpdates();
+  const updateRowDisabled = isCheckingUpdate || (isOffline && !isUpdateReady) || (!canCheckOta && !isUpdateReady);
+
+  const updateStatusLabel = isUpdateReady
+    ? 'Restart'
+    : isOffline
+      ? 'Offline'
+      : !canCheckOta
+        ? 'Dev build'
+        : lastCheckStatus === 'up-to-date'
+          ? 'Up to date'
+          : lastCheckStatus === 'error'
+            ? 'Retry'
+            : 'Check';
 
   const [showKeysModal, setShowKeysModal] = useState(false);
   const [showExpoTokenModal, setShowExpoTokenModal] = useState(false);
@@ -533,6 +565,93 @@ export default function SettingsScreen() {
                 color={colors.textMuted}
                 strokeWidth={1.8}
               />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Section: About */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
+            About
+          </Text>
+          <View
+            style={[
+              styles.groupedCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Pressable
+              disabled={updateRowDisabled}
+              onPress={() => {
+                triggerHaptic();
+                if (isUpdateReady) {
+                  openUpdateModal();
+                } else {
+                  void checkForUpdate({ manual: true });
+                }
+              }}
+              style={({ pressed }) => [
+                styles.itemRow,
+                !isUpdateReady && isOffline && { opacity: 0.5 },
+                pressed &&
+                  !updateRowDisabled && {
+                    backgroundColor: colors.surfaceHover,
+                  },
+              ]}
+            >
+              <View
+                style={[
+                  styles.iconSquare,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <DownloadCloud size={17} color={colors.text} strokeWidth={1.8} />
+              </View>
+              <View style={styles.itemTextWrap}>
+                <Text
+                  style={[styles.itemTitle, { color: colors.text }]}
+                  numberOfLines={1}
+                >
+                  Anvilly v{appVersion}
+                </Text>
+                <Text
+                  style={[styles.itemSubtitle, { color: colors.textMuted }]}
+                  numberOfLines={1}
+                >
+                  Channel: {updateChannel}
+                </Text>
+              </View>
+              <View style={styles.itemRight}>
+                {isCheckingUpdate ? (
+                  <ActivityIndicator size="small" color={colors.textMuted} />
+                ) : (
+                  <Text
+                    style={[
+                      styles.itemValue,
+                      {
+                        color: isUpdateReady
+                          ? colors.accentBlue
+                          : colors.textSecondary,
+                      },
+                    ]}
+                  >
+                    {updateStatusLabel}
+                  </Text>
+                )}
+                {canCheckOta || isUpdateReady ? (
+                  <ChevronRight
+                    size={16}
+                    color={colors.textMuted}
+                    strokeWidth={1.8}
+                  />
+                ) : null}
+              </View>
             </Pressable>
           </View>
         </View>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Stack, router, useSegments } from 'expo-router';
 import { ActivityIndicator, View, StyleSheet, Image } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
@@ -14,10 +14,13 @@ import { Colors } from '../constants/theme';
 import { useNotificationListeners } from '../hooks/use-notifications';
 import { useNetwork } from '../hooks/use-network';
 import { useAppState } from '../hooks/use-app-state';
+import { useOtaUpdates } from '../hooks/use-ota-updates';
 import { networkManager } from '../lib/network';
 import { offlineQueue } from '../lib/queue';
 import { NotificationBanner } from '../components/ui/NotificationBanner';
 import { OfflineBanner } from '../components/shared/OfflineBanner';
+import { UpdateModal } from '../components/shared/UpdateModal';
+import { AnimatedSplashOverlay } from '../components/shared/AnimatedSplashOverlay';
 
 const STALE_PROJECT_REFRESH_MS = 60 * 60 * 1000;
 
@@ -28,10 +31,12 @@ export default function RootLayout() {
   const segments = useSegments();
   const { colors } = useTheme();
   const { isConnected } = useNetwork();
+  const [showSplashOverlay, setShowSplashOverlay] = useState(true);
   const prevConnectedRef = useRef(isConnected);
   const didStartupFlushRef = useRef(false);
 
   useNotificationListeners();
+  useOtaUpdates(!isLoading);
 
   useEffect(() => {
     networkManager.start();
@@ -143,6 +148,10 @@ export default function RootLayout() {
       </Stack>
       <OfflineBanner />
       <NotificationBanner />
+      <UpdateModal />
+      {showSplashOverlay && (
+        <AnimatedSplashOverlay onFinished={() => setShowSplashOverlay(false)} />
+      )}
     </SafeAreaProvider>
   );
 }
@@ -150,13 +159,13 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   splashContainer: {
     flex: 1,
-    backgroundColor: '#09090B',
+    backgroundColor: '#111114',
     alignItems: 'center',
     justifyContent: 'center',
   },
   splashLogo: {
-    width: 96,
-    height: 96,
+    width: 110,
+    height: 110,
     resizeMode: 'contain',
     marginBottom: 16,
   },
