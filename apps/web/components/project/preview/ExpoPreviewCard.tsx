@@ -47,8 +47,8 @@ export default function ExpoPreviewCard({
       {/* Subtle ambient glow in background */}
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_50%_40%,rgba(99,102,241,0.08)_0%,transparent_65%)]" />
 
-      {/* Top Phone Status Bar: Time, Dynamic Island, Cellular / Wifi / Battery */}
-      <div className="w-full flex items-center justify-between px-2 pt-1 pb-2 z-10 shrink-0">
+      {/* Top Phone Status Bar: Time, Dynamic Island, Cellular / Wifi / Battery (md+ frame only) */}
+      <div className="hidden md:flex w-full items-center justify-between px-2 pt-1 pb-2 z-10 shrink-0">
         <span className="text-[12px] font-semibold tracking-tight text-zinc-300 w-12">
           9:41
         </span>
@@ -90,22 +90,23 @@ export default function ExpoPreviewCard({
         <h3 className="text-base font-semibold text-white tracking-tight mb-1 truncate max-w-full">
           {projectTitle || "React Native App"}
         </h3>
-        <p className="text-[12px] text-zinc-400 max-w-[240px] leading-relaxed mb-5">
+        <p className="text-[12px] text-zinc-400 max-w-[240px] leading-relaxed mb-4 sm:mb-5">
           Scan with your iPhone Camera or the Expo Go app on Android.
         </p>
 
         {/* QR Code Container */}
-        <div className="relative group p-4 bg-white rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.6)] border border-white/20 mb-5 transition-transform duration-300 hover:scale-[1.02]">
+        <div className="relative group p-3.5 sm:p-4 bg-white rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.6)] border border-white/20 mb-4 sm:mb-5 transition-transform duration-300 hover:scale-[1.02]">
           {targetUrl ? (
             <QRCodeSVG
               value={targetUrl}
               size={180}
+              className="w-36 h-36 sm:w-[180px] sm:h-[180px]"
               bgColor="#ffffff"
               fgColor="#09090b"
               level="M"
             />
           ) : (
-            <div className="w-[180px] h-[180px] flex flex-col items-center justify-center text-zinc-600 text-xs gap-2">
+            <div className="w-36 h-36 sm:w-[180px] sm:h-[180px] flex flex-col items-center justify-center text-zinc-600 text-xs gap-2">
               <span className="w-6 h-6 border-2 border-zinc-400 border-t-zinc-800 rounded-full animate-spin" />
               <span className="font-medium">Connecting...</span>
             </div>

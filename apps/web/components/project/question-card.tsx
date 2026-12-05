@@ -72,7 +72,7 @@ export default function QuestionCard({
   }
 
   return (
-    <div className="bg-[#242429] border border-[#5856d6]/35 text-zinc-200 p-4.5 rounded-2xl max-w-[95%] text-[13px] space-y-3.5 shadow-xl">
+    <div className="bg-[#242429] border border-[#5856d6]/35 text-zinc-200 p-3.5 sm:p-4.5 rounded-2xl w-full text-[13px] space-y-3 sm:space-y-3.5 shadow-xl">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-white/[0.08] pb-2.5">
         <span className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wide uppercase text-purple-300 font-mono bg-purple-950/60 border border-purple-500/30 px-2.5 py-0.5 rounded-full">

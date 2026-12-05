@@ -143,7 +143,7 @@ export default function AuthModal({
       }}
     >
       <div
-        className="relative w-full max-w-sm rounded-2xl bg-zinc-950 border border-zinc-800 p-6 shadow-2xl shadow-black/80 animate-fade-in-up text-left"
+        className="relative w-full max-w-sm max-h-[92vh] overflow-y-auto rounded-2xl bg-zinc-950 border border-zinc-800 p-5 sm:p-6 shadow-2xl shadow-black/80 animate-fade-in-up text-left"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

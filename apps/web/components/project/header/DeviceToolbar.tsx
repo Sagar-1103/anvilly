@@ -37,18 +37,18 @@ export default function DeviceToolbar({
   const isExpo = template === "node_react_native_expo";
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       {isExpo ? (
-        <span className="text-[10px] font-mono px-2.5 py-1 rounded-full bg-[#391e66] border border-[#6366f1]/40 text-purple-200 flex items-center gap-1.5 shadow-xs select-none">
+        <span className="hidden sm:flex text-[10px] font-mono px-2.5 py-1 rounded-full bg-[#391e66] border border-[#6366f1]/40 text-purple-200 items-center gap-1.5 shadow-xs select-none whitespace-nowrap">
           <Smartphone className="w-3 h-3 text-purple-300" /> Expo Go
         </span>
       ) : (
-        <div className="flex items-center gap-1">
-          {/* Device cycle toggle button */}
+        <div className="flex items-center gap-0.5 sm:gap-1">
+          {/* Device cycle toggle button (desktop/tablet viewports) */}
           <button
             type="button"
             onClick={cycleDevice}
-            className={`p-1.5 cursor-pointer rounded-lg transition-colors ${
+            className={`hidden md:inline-flex p-1.5 cursor-pointer rounded-lg transition-colors ${
               device === "desktop"
                 ? "text-zinc-400 hover:text-white hover:bg-white/[0.06]"
                 : "text-white bg-[#34343a] border border-white/10 shadow-xs"

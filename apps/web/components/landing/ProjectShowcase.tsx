@@ -190,7 +190,7 @@ export default function ProjectShowcase() {
     );
 
   return (
-    <section id="projects" className="relative py-10 px-6 max-w-7xl mx-auto w-full">
+    <section id="projects" className="relative py-8 sm:py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
       {/* 1. Header & Search Filter */}
       <ShowcaseHeader
         searchQuery={searchQuery}

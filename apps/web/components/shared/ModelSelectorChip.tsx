@@ -44,12 +44,12 @@ export default function ModelSelectorChip({ size = "md" }: ModelSelectorChipProp
       <button
         type="button"
         onClick={openModal}
-        className={`inline-flex items-center gap-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition-all duration-200 cursor-pointer shadow-sm shadow-violet-500/10 font-medium ${
-          size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs"
+        className={`inline-flex items-center gap-1.5 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border border-violet-500/30 transition-all duration-200 cursor-pointer shadow-sm shadow-violet-500/10 font-medium whitespace-nowrap shrink-0 ${
+          size === "sm" ? "px-2.5 py-1.5 text-[11px]" : "px-3 py-1.5 text-xs"
         }`}
         title="Add an API key to enable project generation"
       >
-        <Key className="w-3.5 h-3.5 animate-pulse text-violet-400" />
+        <Key className="w-3.5 h-3.5 animate-pulse text-violet-400 shrink-0" />
         <span>Add API Key</span>
       </button>
     );
@@ -74,28 +74,32 @@ export default function ModelSelectorChip({ size = "md" }: ModelSelectorChipProp
   };
 
   return (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative min-w-0 max-w-full" ref={dropdownRef}>
       <button
         type="button"
         onClick={() => {
           setDropdownOpen((prev) => !prev);
           setShowCustomInput(false);
         }}
-        className={`inline-flex items-center gap-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 hover:border-zinc-700 transition-all duration-150 cursor-pointer ${
+        className={`inline-flex max-w-full min-w-0 items-center gap-1.5 sm:gap-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 hover:border-zinc-700 transition-all duration-150 cursor-pointer ${
           size === "sm" ? "px-2.5 py-1 text-[11px]" : "px-3 py-1.5 text-xs"
         }`}
       >
-        <div className="flex items-center gap-1.5">
-          <span className="font-semibold text-white">{activeInfo.name}</span>
-          <span className="text-[10px] text-zinc-400 font-mono">({activeModel})</span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="font-semibold text-white whitespace-nowrap shrink-0">
+            {activeInfo.name}
+          </span>
+          <span className="text-[10px] text-zinc-400 font-mono truncate max-w-[96px] sm:max-w-[160px]">
+            ({activeModel})
+          </span>
         </div>
-        <ChevronDown className="w-3 h-3 text-zinc-400" />
+        <ChevronDown className="w-3 h-3 text-zinc-400 shrink-0" />
       </button>
 
       {dropdownOpen && (
         <div
           style={{ backgroundColor: "#121215" }}
-          className="absolute left-0 bottom-full mb-2 w-80 rounded-2xl bg-[#121215] border border-zinc-800 shadow-2xl shadow-black p-2 z-50 animate-fade-in-up"
+          className="absolute left-0 bottom-full mb-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#121215] border border-zinc-800 shadow-2xl shadow-black p-2 z-50 animate-fade-in-up"
         >
           {/* Section: Select Model on Active Provider */}
           <div className="px-2 py-1 flex items-center justify-between gap-2">

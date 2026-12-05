@@ -64,13 +64,15 @@ export default function ChatPromptInput({
             className="flex-1 bg-transparent text-[13px] text-zinc-100 placeholder:text-zinc-500 resize-none outline-none leading-relaxed disabled:opacity-50 min-h-[44px]"
           />
 
-          <div className="flex items-center justify-between pt-2 border-t border-zinc-800/40 mt-1">
-            <ModelSelectorChip size="sm" />
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/40 mt-1 min-w-0">
+            <div className="min-w-0 flex-1">
+              <ModelSelectorChip size="sm" />
+            </div>
 
             <button
               type="submit"
               disabled={!prompt.trim() || busy || !hasModel}
-              className="w-7 h-7 cursor-pointer rounded-full bg-[#5856d6] hover:bg-[#6866e4] active:scale-95 text-white flex items-center justify-center disabled:opacity-30 disabled:hover:bg-[#5856d6] disabled:cursor-not-allowed shadow-md shadow-indigo-600/30 transition-all"
+              className="w-7 h-7 shrink-0 cursor-pointer rounded-full bg-[#5856d6] hover:bg-[#6866e4] active:scale-95 text-white flex items-center justify-center disabled:opacity-30 disabled:hover:bg-[#5856d6] disabled:cursor-not-allowed shadow-md shadow-indigo-600/30 transition-all"
               title={
                 !hasModel
                   ? "Add an API key to send messages"

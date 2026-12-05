@@ -1,6 +1,6 @@
 "use client";
 
-import { Smartphone, Layout } from "lucide-react";
+import { Layout, Smartphone } from "lucide-react";
 
 interface PlatformTabsProps {
   activeTab: "mobile" | "web";
@@ -15,18 +15,6 @@ export default function PlatformTabs({
     <div className="flex items-center gap-1 bg-zinc-950/80 p-1 rounded-xl border border-zinc-800/60">
       <button
         type="button"
-        onClick={() => setActiveTab("mobile")}
-        className={`flex items-center cursor-pointer gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
-          activeTab === "mobile"
-            ? "bg-zinc-800 text-white shadow-sm"
-            : "text-zinc-400 hover:text-zinc-200"
-        }`}
-      >
-        <Smartphone className="w-3.5 h-3.5" strokeWidth={2.2} />
-        Mobile
-      </button>
-      <button
-        type="button"
         onClick={() => setActiveTab("web")}
         className={`flex items-center cursor-pointer gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
           activeTab === "web"
@@ -36,6 +24,18 @@ export default function PlatformTabs({
       >
         <Layout className="w-3.5 h-3.5" strokeWidth={2.2} />
         Web
+      </button>
+      <button
+        type="button"
+        onClick={() => setActiveTab("mobile")}
+        className={`flex items-center cursor-pointer gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+          activeTab === "mobile"
+            ? "bg-zinc-800 text-white shadow-sm"
+            : "text-zinc-400 hover:text-zinc-200"
+        }`}
+      >
+        <Smartphone className="w-3.5 h-3.5" strokeWidth={2.2} />
+        Mobile
       </button>
     </div>
   );

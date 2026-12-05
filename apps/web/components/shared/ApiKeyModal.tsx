@@ -207,14 +207,14 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
       }}
     >
       <div
-        className="relative w-full max-w-lg rounded-2xl bg-[#09090b] border border-zinc-800/90 shadow-2xl shadow-black/90 animate-fade-in-up text-left overflow-hidden flex flex-col"
+        className="relative w-full max-w-lg max-h-[92vh] rounded-2xl bg-[#09090b] border border-zinc-800/90 shadow-2xl shadow-black/90 animate-fade-in-up text-left overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle Top Glow Accent */}
         <div className="absolute top-0 left-0 right-0 h-px bg-linear-to-r from-transparent via-violet-500/40 to-transparent" />
 
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-zinc-800/70">
+        <div className="flex items-center justify-between px-4 sm:px-6 pt-4 sm:pt-5 pb-3.5 sm:pb-4 border-b border-zinc-800/70 shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-400 shrink-0">
               <Key className="w-4 h-4" />
@@ -236,7 +236,7 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
 
         {/* Segmented Control Tabs */}
         {credentials.length > 0 && (
-          <div className="px-6 pt-4 pb-1">
+          <div className="px-4 sm:px-6 pt-3.5 sm:pt-4 pb-1 shrink-0">
             <div className="flex p-1 bg-zinc-900/80 rounded-xl border border-zinc-800/70">
               <button
                 type="button"
@@ -276,7 +276,7 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
         )}
 
         {/* Body Content */}
-        <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
           {/* TAB 1: Stored Keys List */}
           {activeTab === "list" && (
             <div className="space-y-3">
@@ -314,7 +314,7 @@ export default function ApiKeyModal({ isOpen, onClose }: ApiKeyModalProps) {
                     return (
                       <div
                         key={cred.id}
-                        className="group flex items-center justify-between p-3 rounded-xl bg-zinc-900/40 border border-zinc-800/70 hover:border-zinc-700/80 transition-all"
+                        className="group flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 p-3 rounded-xl bg-zinc-900/40 border border-zinc-800/70 hover:border-zinc-700/80 transition-all"
                       >
                         <div className="flex items-center gap-3">
                           <div>

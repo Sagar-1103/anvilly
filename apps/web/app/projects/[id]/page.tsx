@@ -91,7 +91,7 @@ export default function ProjectIDEPage({
         } as React.CSSProperties
       }
     >
-      <div className="flex h-screen w-screen bg-[#18181b] text-zinc-100 overflow-hidden antialiased">
+      <div className="flex h-dvh w-full bg-[#18181b] text-zinc-100 overflow-hidden antialiased">
         <ChatSidebar
           project={project}
           messages={messages}

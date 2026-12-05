@@ -251,8 +251,8 @@ export default function ExpoDeployModal({
           </button>
         </div>
 
-        {/* Modal Body (Non-scrollable, rock-solid modal container) */}
-        <div className="p-5 space-y-3.5 flex-1">
+        {/* Modal Body */}
+        <div className="p-4 sm:p-5 space-y-3.5 flex-1 min-h-0 overflow-y-auto">
           {/* Section 1: Expo Account Authentication */}
           <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 space-y-2.5">
             <div className="flex items-center justify-between">
@@ -334,7 +334,7 @@ export default function ExpoDeployModal({
             <label className="text-xs font-semibold text-zinc-200">
               Select Build Format
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Option 1: APK */}
               <div
                 onClick={() => setSelectedFormat("APK")}
@@ -394,8 +394,8 @@ export default function ExpoDeployModal({
           {/* Section 3: Recent Builds History (Idea 1: Pinned Latest + Compact Collapsible List) */}
           {builds.length > 0 && latest && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <span className="text-xs font-semibold text-zinc-200">
                     Build Status & History
                   </span>

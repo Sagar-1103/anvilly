@@ -36,18 +36,18 @@ export default function PreviewViewport({
       : projectUrl;
 
   return (
-    <div className="flex-1 overflow-auto bg-[#151518] relative flex items-center justify-center p-4">
+    <div className="flex-1 overflow-auto bg-[#151518] relative flex items-center justify-center p-2 sm:p-4">
       {activeTab === "preview" ? (
         isMobileView ? (
-          /* Sleek Phone Mockup Frame */
-          <div className="relative w-[380px] max-w-full h-[740px] max-h-[94%] rounded-[48px] p-2.5 bg-[#242429] border border-[#35353d] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)] flex flex-col shrink-0 transition-all duration-300 select-none">
-            {/* Side button accents */}
-            <div className="absolute -left-[3px] top-24 w-[3px] h-7 bg-zinc-700/80 rounded-l-xs" />
-            <div className="absolute -left-[3px] top-36 w-[3px] h-7 bg-zinc-700/80 rounded-l-xs" />
-            <div className="absolute -right-[3px] top-28 w-[3px] h-10 bg-zinc-700/80 rounded-r-xs" />
+          /* Full-card on small mobile viewports, sleek phone mockup frame on md+ */
+          <div className="relative w-full h-full rounded-xl md:w-[380px] md:max-w-full md:h-[740px] md:max-h-[94%] md:rounded-[48px] md:p-2.5 bg-[#242429] border border-[#2d2d34] md:border-[#35353d] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.08)] flex flex-col shrink-0 transition-all duration-300 select-none overflow-hidden md:overflow-visible">
+            {/* Side button accents (desktop/tablet mockup only) */}
+            <div className="hidden md:block absolute -left-[3px] top-24 w-[3px] h-7 bg-zinc-700/80 rounded-l-xs" />
+            <div className="hidden md:block absolute -left-[3px] top-36 w-[3px] h-7 bg-zinc-700/80 rounded-l-xs" />
+            <div className="hidden md:block absolute -right-[3px] top-28 w-[3px] h-10 bg-zinc-700/80 rounded-r-xs" />
 
             {/* Inner Phone Screen */}
-            <div className="relative w-full h-full rounded-[38px] overflow-hidden bg-black flex flex-col border border-zinc-800/80">
+            <div className="relative w-full h-full rounded-xl md:rounded-[38px] overflow-hidden bg-black flex flex-col border-0 md:border md:border-zinc-800/80">
               {isExpo ? (
                 <ExpoPreviewCard
                   projectId={project?.id}
@@ -58,8 +58,8 @@ export default function PreviewViewport({
               ) : (
                 /* Mobile Web View */
                 <div className="w-full h-full flex flex-col bg-white">
-                  {/* Status Bar for Mobile Web Preview */}
-                  <div className="w-full bg-[#18181b] text-white px-5 pt-2 pb-1.5 flex items-center justify-between shrink-0 select-none">
+                  {/* Status Bar for Mobile Web Preview (md+ mockup only) */}
+                  <div className="hidden md:flex w-full bg-[#18181b] text-white px-5 pt-2 pb-1.5 items-center justify-between shrink-0 select-none">
                     <span className="text-[11px] font-semibold tracking-tight text-zinc-300 w-10">
                       9:41
                     </span>
@@ -89,8 +89,8 @@ export default function PreviewViewport({
                     )
                   )}
 
-                  {/* Home Indicator */}
-                  <div className="w-full bg-[#18181b] py-1.5 shrink-0 flex justify-center">
+                  {/* Home Indicator (md+ mockup only) */}
+                  <div className="hidden md:flex w-full bg-[#18181b] py-1.5 shrink-0 justify-center">
                     <div className="w-28 h-1 bg-zinc-600/70 rounded-full" />
                   </div>
                 </div>

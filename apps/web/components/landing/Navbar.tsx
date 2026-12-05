@@ -28,7 +28,7 @@ export default function Navbar({ onOpenAuth }: NavbarProps) {
           : "bg-transparent border-b border-transparent py-3.5"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between h-9">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between h-9">
         {/* Logo Text */}
         <a href="#" className="group flex items-center">
           <span className="text-xl font-extrabold tracking-tighter text-white font-mono transition-opacity duration-200 group-hover:opacity-80">

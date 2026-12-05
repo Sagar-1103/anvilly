@@ -87,7 +87,7 @@ export default function HeroSection({ onOpenAuth }: HeroSectionProps = {}) {
   return (
     <section
       id="hero"
-      className={`relative flex flex-col items-center justify-center px-6 pt-44 pb-28 overflow-hidden ${
+      className={`relative flex flex-col items-center justify-center px-4 sm:px-6 pt-28 sm:pt-44 pb-16 sm:pb-28 overflow-hidden ${
         status !== "authenticated" ? "min-h-screen" : ""
       }`}
     >

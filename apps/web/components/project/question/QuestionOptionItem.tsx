@@ -24,7 +24,7 @@ export default function QuestionOptionItem({
       type="button"
       disabled={disabled}
       onClick={() => onSelect(index)}
-      className={`w-full text-left p-3 rounded-xl cursor-pointer transition-all flex items-start justify-between gap-3 border ${
+      className={`w-full text-left p-2.5 sm:p-3 rounded-xl cursor-pointer transition-all flex flex-wrap sm:flex-nowrap items-start justify-between gap-2 sm:gap-3 border ${
         isSelected
           ? "bg-[#391e66] border-[#6366f1] text-purple-100 shadow-sm shadow-indigo-500/20"
           : isRecommended

@@ -178,15 +178,19 @@ export default function RightHeader({
   };
 
   return (
-    <header className="h-12 shrink-0 bg-[#18181b] border-b border-[#27272b] px-4 flex items-center justify-between z-30 relative">
+    <header className="h-12 shrink-0 bg-[#18181b] border-b border-[#27272b] px-2.5 sm:px-4 flex items-center justify-between gap-1.5 sm:gap-2 z-30 relative">
       {/* Left: sidebar toggle + preview/code switcher */}
-      <div className="flex items-center gap-2.5 shrink-0">
-        <SidebarTrigger className="text-zinc-400 cursor-pointer hover:text-white -ml-1 hover:bg-white/[0.06] transition-colors" />
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0 min-w-0">
+        <SidebarTrigger className="text-zinc-400 cursor-pointer hover:text-white -ml-0.5 sm:-ml-1 hover:bg-white/[0.06] transition-colors shrink-0" />
         <ViewModeSwitcher activeTab={activeTab} setActiveTab={setActiveTab} />
       </div>
 
-      {/* Center: Device cycle & navigation toolbar (absolutely centered) */}
-      <div className="absolute left-1/2 -translate-x-1/2">
+      {/* Center: Device cycle & navigation toolbar (inline on mobile, centered on md+) */}
+      <div
+        className={`md:absolute md:left-1/2 md:-translate-x-1/2 shrink-0 ${
+          activeTab === "code" ? "hidden md:block" : ""
+        }`}
+      >
         <DeviceToolbar
           device={device}
           setDevice={setDevice}
@@ -198,18 +202,18 @@ export default function RightHeader({
       </div>
 
       {/* Right: Actions Group + User Avatar & Menu */}
-      <div className="flex items-center gap-2.5 ml-auto">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto shrink-0">
         <div className="relative" ref={shareMenuRef}>
           <div className="flex items-center rounded-full bg-[#242429] border border-white/10 shadow-xs overflow-hidden">
             {isExpo && project.id && (
               <button
                 type="button"
                 onClick={() => setIsDeployOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-indigo-300 hover:text-white hover:bg-indigo-500/20 text-xs font-medium transition-colors cursor-pointer select-none"
+                className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-indigo-300 hover:text-white hover:bg-indigo-500/20 text-xs font-medium transition-colors cursor-pointer select-none"
                 title="Deploy to Expo Dashboard (APK / AAB)"
               >
-                <Rocket className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Deploy</span>
+                <Rocket className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span className="hidden sm:inline">Deploy</span>
               </button>
             )}
 
@@ -221,34 +225,34 @@ export default function RightHeader({
               <button
                 type="button"
                 onClick={onEdit}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-violet-300 hover:text-white hover:bg-violet-500/20 text-xs font-medium transition-colors cursor-pointer select-none"
+                className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-violet-300 hover:text-white hover:bg-violet-500/20 text-xs font-medium transition-colors cursor-pointer select-none"
                 title="Edit Project Details"
               >
-                <Pencil className="w-3.5 h-3.5 text-violet-400" />
+                <Pencil className="w-3.5 h-3.5 text-violet-400 shrink-0" />
                 <span className="hidden sm:inline">Edit</span>
               </button>
             )}
 
-            <div className="w-px h-3.5 bg-white/10 shrink-0 hidden sm:block" />
+            {onEdit && <div className="w-px h-3.5 bg-white/10 shrink-0" />}
 
             <button
               type="button"
               onClick={handleShareClick}
               disabled={sharingWeb}
-              className={`flex items-center gap-1.5 px-3 py-1.5 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer select-none disabled:opacity-50 ${
+              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 text-zinc-300 hover:text-white text-xs font-medium transition-colors cursor-pointer select-none disabled:opacity-50 ${
                 isShareMenuOpen ? "bg-white/[0.12] text-white" : "hover:bg-white/[0.08]"
               }`}
               title={isExpo ? "Share Project Options" : "Share Project"}
             >
               {sharingWeb ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400 shrink-0" />
               ) : (
-                <Share2 className="w-3.5 h-3.5 text-zinc-400" />
+                <Share2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
               )}
               <span className="hidden sm:inline">Share</span>
               {isExpo && (
                 <ChevronDown
-                  className={`w-3 h-3 text-zinc-400 transition-transform duration-200 ${
+                  className={`w-3 h-3 text-zinc-400 transition-transform duration-200 shrink-0 ${
                     isShareMenuOpen ? "rotate-180" : ""
                   }`}
                 />
@@ -258,7 +262,7 @@ export default function RightHeader({
 
           {/* Mobile Share Dropdown Menu */}
           {isExpo && isShareMenuOpen && (
-            <div className="absolute right-0 top-full mt-2 w-64 rounded-xl bg-[#1c1c20] border border-white/10 shadow-2xl shadow-black/80 p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-xl bg-[#1c1c20] border border-white/10 shadow-2xl shadow-black/80 p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="px-2.5 py-1.5 text-[11px] font-medium text-zinc-400 border-b border-white/5 mb-1 flex items-center justify-between">
                 <span>Share Mobile App</span>
                 <span className="text-[10px] text-zinc-500">

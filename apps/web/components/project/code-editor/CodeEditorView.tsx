@@ -1,17 +1,19 @@
 "use client";
 
+import { useState } from "react";
 import Editor from "@monaco-editor/react";
 import type { SandboxFilesState } from "@/hooks/use-sandbox-files";
 import FileTreeSidebar from "./FileTreeSidebar";
 import EditorTabBar from "./EditorTabBar";
 import EditorStatusBar from "./EditorStatusBar";
-import { Code2, Loader2, Sparkles } from "lucide-react";
+import { Code2, FolderTree, Loader2, Sparkles } from "lucide-react";
 
 interface CodeEditorViewProps {
   sandboxFiles: SandboxFilesState;
 }
 
 export default function CodeEditorView({ sandboxFiles }: CodeEditorViewProps) {
+  const [isExplorerOpen, setIsExplorerOpen] = useState(false);
   const {
     fileTree,
     filePaths,
@@ -77,14 +79,39 @@ export default function CodeEditorView({ sandboxFiles }: CodeEditorViewProps) {
   }
 
   return (
-    <div className="w-full h-full flex bg-[#18181b] rounded-xl overflow-hidden border border-[#27272b] shadow-2xl">
-      {/* File Tree Explorer */}
-      <FileTreeSidebar
-        fileTree={fileTree}
-        activeFilePath={activeFile?.path ?? null}
-        recentlyChanged={recentlyChanged}
-        onSelectFile={selectFile}
-      />
+    <div className="relative w-full h-full flex bg-[#18181b] rounded-xl overflow-hidden border border-[#27272b] shadow-2xl">
+      {/* Desktop File Tree Explorer */}
+      <div className="hidden md:flex h-full shrink-0">
+        <FileTreeSidebar
+          fileTree={fileTree}
+          activeFilePath={activeFile?.path ?? null}
+          recentlyChanged={recentlyChanged}
+          onSelectFile={selectFile}
+        />
+      </div>
+
+      {/* Mobile File Tree Drawer */}
+      {isExplorerOpen && (
+        <div className="md:hidden fixed sm:absolute inset-0 z-30 flex">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-[1px]"
+            onClick={() => setIsExplorerOpen(false)}
+          />
+          <div className="relative z-10 h-full w-64 max-w-[82%] shadow-2xl">
+            <FileTreeSidebar
+              fileTree={fileTree}
+              activeFilePath={activeFile?.path ?? null}
+              recentlyChanged={recentlyChanged}
+              onSelectFile={(path) => {
+                selectFile(path);
+                setIsExplorerOpen(false);
+              }}
+              onClose={() => setIsExplorerOpen(false)}
+              className="w-full"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Editor & Tabs */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden bg-[#1a1a1d]">
@@ -96,6 +123,8 @@ export default function CodeEditorView({ sandboxFiles }: CodeEditorViewProps) {
           onCloseTab={closeTab}
           autoFollow={autoFollow}
           onToggleAutoFollow={() => setAutoFollow(!autoFollow)}
+          isExplorerOpen={isExplorerOpen}
+          onToggleExplorer={() => setIsExplorerOpen((prev) => !prev)}
         />
 
         {/* Monaco Editor */}
@@ -135,12 +164,20 @@ export default function CodeEditorView({ sandboxFiles }: CodeEditorViewProps) {
               }
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-[#1e1e1e]">
-              <div className="text-center space-y-2">
+            <div className="flex h-full w-full items-center justify-center bg-[#1e1e1e] px-4">
+              <div className="text-center space-y-3">
                 <Code2 className="w-8 h-8 text-zinc-700 mx-auto" />
                 <p className="text-xs text-zinc-600 font-mono">
                   Select a file to view
                 </p>
+                <button
+                  type="button"
+                  onClick={() => setIsExplorerOpen(true)}
+                  className="md:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-mono text-zinc-200 transition-colors cursor-pointer"
+                >
+                  <FolderTree className="w-3.5 h-3.5" />
+                  Browse Files
+                </button>
               </div>
             </div>
           )}

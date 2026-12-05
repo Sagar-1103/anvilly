@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, ChevronRight, Code } from "lucide-react";
+import { ChevronDown, ChevronRight, Code, X } from "lucide-react";
 import type { FileTreeNode } from "@/lib/types";
 import { FileIcon, FolderIcon } from "./FileIcons";
 
@@ -10,6 +10,8 @@ interface FileTreeSidebarProps {
   activeFilePath: string | null;
   recentlyChanged: Map<string, "new" | "modified">;
   onSelectFile: (path: string) => void;
+  onClose?: () => void;
+  className?: string;
 }
 
 /* ─── Recursive tree node ─── */
@@ -106,15 +108,27 @@ export default function FileTreeSidebar({
   activeFilePath,
   recentlyChanged,
   onSelectFile,
+  onClose,
+  className = "w-60 shrink-0",
 }: FileTreeSidebarProps) {
   return (
-    <aside className="w-60 shrink-0 h-full bg-[#18181b] border-r border-[#27272b] flex flex-col select-none overflow-hidden">
+    <aside className={`h-full bg-[#18181b] border-r border-[#27272b] flex flex-col select-none overflow-hidden ${className}`}>
       {/* Header */}
       <div className="h-9 px-3.5 border-b border-[#27272b] flex items-center justify-between shrink-0 bg-[#1c1c20]">
         <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-300 font-semibold flex items-center gap-1.5">
           <Code className="w-3.5 h-3.5 text-zinc-400" />
           Explorer
         </span>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close file explorer"
+            className="md:hidden w-6 h-6 rounded-md flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {/* Tree View */}

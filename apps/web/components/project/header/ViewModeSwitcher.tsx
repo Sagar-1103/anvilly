@@ -18,7 +18,7 @@ export default function ViewModeSwitcher({
           key={v}
           type="button"
           onClick={() => setActiveTab(v)}
-          className={`px-2.5 cursor-pointer py-1 rounded-md text-[11px] font-semibold capitalize flex items-center gap-1.5 transition-all ${
+          className={`px-2 sm:px-2.5 cursor-pointer py-1 rounded-md text-[11px] font-semibold capitalize flex items-center gap-1 sm:gap-1.5 whitespace-nowrap transition-all ${
             activeTab === v
               ? "bg-[#34343a] text-white shadow-xs"
               : "text-zinc-400 hover:text-zinc-200"
