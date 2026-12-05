@@ -51,6 +51,8 @@ export type SSEEventName =
 export interface SSEErrorPayload {
   errorType?: string;
   provider?: string;
+  title?: string;
+  toastMessage?: string;
   rawMessage?: string;
   markdownMessage?: string;
   suggestedAction?: string;

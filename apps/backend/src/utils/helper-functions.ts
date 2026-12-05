@@ -180,13 +180,61 @@ export const messagesToChatMessages = (
             chatMessages.push({ role: "user", content: msg.content ?? "" });
             i++;
         } else if (msg.type === "TEXT") {
-            const assistantMsg: ChatMessage = {
-                role: "assistant",
-                content: msg.content,
-                reasoning_content: msg.reasoning_content ?? "",
-            };
-            chatMessages.push(assistantMsg);
-            i++;
+            const nextMsg = activeTurnMessages[i + 1];
+            if (nextMsg && nextMsg.role === "AI" && nextMsg.type === "TOOL_CALL") {
+                // Combine the assistant's preamble text with its immediately following tool_calls
+                i++;
+                const toolCalls: Array<{
+                    id: string;
+                    type: "function";
+                    function: { name: string; arguments: string };
+                }> = [];
+                const toolResults: Array<{ tool_call_id: string; content: string }> = [];
+
+                let current = activeTurnMessages[i];
+                while (i < activeTurnMessages.length && current && current.role === "AI" && current.type === "TOOL_CALL") {
+                    const tc = current as AiToolCallMessage;
+                    toolCalls.push({
+                        id: tc.callId,
+                        type: "function",
+                        function: {
+                            name: tc.name,
+                            arguments: JSON.stringify(tc.arguments),
+                        },
+                    });
+                    toolResults.push({
+                        tool_call_id: tc.callId,
+                        content: JSON.stringify(tc.result ?? ""),
+                    });
+                    i++;
+                    current = activeTurnMessages[i];
+                }
+
+                const firstTc = activeTurnMessages[i - toolCalls.length] as AiToolCallMessage;
+                const assistantMsg: ChatMessage = {
+                    role: "assistant",
+                    content: msg.content ?? "",
+                    reasoning_content: firstTc?.reasoning_content ?? msg.reasoning_content ?? "",
+                    tool_calls: toolCalls,
+                };
+                chatMessages.push(assistantMsg);
+
+                for (const result of toolResults) {
+                    chatMessages.push({
+                        role: "tool",
+                        tool_call_id: result.tool_call_id,
+                        content: result.content,
+                    });
+                }
+            } else {
+                const assistantMsg: ChatMessage = {
+                    role: "assistant",
+                    content: msg.content,
+                    reasoning_content: msg.reasoning_content ?? "",
+                };
+                chatMessages.push(assistantMsg);
+                i++;
+            }
         } else if (msg.type === "TOOL_CALL") {
             // Group tool calls into one message
             const toolCalls: Array<{

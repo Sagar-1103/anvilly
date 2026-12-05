@@ -807,12 +807,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
             }));
           } else if (event === 'error') {
             const errPayload = eventData as SSEErrorPayload;
-            set({
-              error:
-                errPayload?.markdownMessage ||
-                errPayload?.rawMessage ||
-                'An error occurred during agent execution.',
-            });
+            const plainErr =
+              errPayload?.toastMessage ||
+              errPayload?.rawMessage ||
+              (errPayload?.markdownMessage
+                ? errPayload.markdownMessage.replace(/\*\*/g, '').replace(/`/g, '').trim()
+                : '') ||
+              'An error occurred during agent execution.';
+            set({ error: plainErr });
           } else if (event === 'done') {
             finalizeTurnState(true);
           }

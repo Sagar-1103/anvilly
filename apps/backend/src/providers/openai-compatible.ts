@@ -49,8 +49,13 @@ export class OpenAICompatibleProvider implements LLMProvider {
     const { model, systemPrompt, messages, tools } = params;
     const activeModel = model || this.defaultModel;
 
+    const isDeepSeekRoute =
+      this.isDeepSeek ||
+      (this.providerName === "openrouter" && activeModel.toLowerCase().includes("deepseek"));
+
     // 1. Sanitize messages to standard OpenAI format:
-    // Only pass reasoning_content to DeepSeek to prevent OpenAI/others from throwing 400 Bad Request
+    // Pass reasoning_content on assistant messages for DeepSeek thinking mode (even when empty string)
+    // and strip it for OpenAI/others to prevent 400 Bad Request
     const sanitizedMessages: OpenAI.ChatCompletionMessageParam[] = [
       { role: "system", content: systemPrompt },
       ...messages.map((m: any) => {
@@ -66,8 +71,14 @@ export class OpenAICompatibleProvider implements LLMProvider {
           item.tool_call_id = m.tool_call_id;
         }
 
-        if (this.isDeepSeek && m.reasoning_content) {
-          item.reasoning_content = m.reasoning_content;
+        if (this.isDeepSeek && m.role === "assistant") {
+          item.reasoning_content = m.reasoning_content ?? "";
+        } else if (
+          isDeepSeekRoute &&
+          m.role === "assistant" &&
+          (m.reasoning_content != null || m.tool_calls)
+        ) {
+          item.reasoning_content = m.reasoning_content ?? "";
         }
 
         return item;
