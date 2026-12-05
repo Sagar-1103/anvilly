@@ -69,9 +69,6 @@ export function QnACard({
         recBadgeBg: 'rgba(88, 28, 135, 0.65)',
         recBadgeBorder: 'rgba(168, 85, 247, 0.42)',
         recBadgeText: '#E9D5FF',
-        selectedPillBg: 'rgba(88, 28, 135, 0.85)',
-        selectedPillBorder: 'rgba(192, 132, 252, 0.45)',
-        selectedPillText: '#E9D5FF',
         inputBg: '#18181B',
         inputBorder: 'rgba(255, 255, 255, 0.15)',
         inputText: '#FFFFFF',
@@ -100,9 +97,6 @@ export function QnACard({
         recBadgeBg: '#EDE9FE',
         recBadgeBorder: 'rgba(139, 92, 246, 0.35)',
         recBadgeText: '#5B21B6',
-        selectedPillBg: '#DDD6FE',
-        selectedPillBorder: 'rgba(124, 58, 237, 0.35)',
-        selectedPillText: '#5B21B6',
         inputBg: '#FFFFFF',
         inputBorder: 'rgba(99, 102, 241, 0.3)',
         inputText: '#1E1B4B',
@@ -181,27 +175,6 @@ export function QnACard({
           >
             {resolvedAnswer || 'Submitted'}
           </Text>
-          <View
-            style={[
-              styles.selectedPill,
-              {
-                backgroundColor: palette.selectedPillBg,
-                borderColor: palette.selectedPillBorder,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.selectedPillText,
-                {
-                  color: palette.selectedPillText,
-                  fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-                },
-              ]}
-            >
-              SELECTED
-            </Text>
-          </View>
         </View>
       </View>
     );
@@ -503,28 +476,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
   },
   answeredValueText: {
     fontSize: 13.5,
     fontWeight: '600',
     lineHeight: 19,
-    flex: 1,
-  },
-  selectedPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexShrink: 0,
-  },
-  selectedPillText: {
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.6,
   },
   askingHeaderRow: {
     paddingBottom: 10,

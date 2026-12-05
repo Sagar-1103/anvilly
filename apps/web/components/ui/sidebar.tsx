@@ -152,6 +152,8 @@ function Sidebar({
   side = "left",
   variant = "sidebar",
   collapsible = "offcanvas",
+  mobileMode = "sheet",
+  mobileVisible = true,
   className,
   children,
   dir,
@@ -160,6 +162,8 @@ function Sidebar({
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
+  mobileMode?: "sheet" | "inline"
+  mobileVisible?: boolean
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
 
@@ -179,6 +183,25 @@ function Sidebar({
   }
 
   if (isMobile) {
+    if (mobileMode === "inline") {
+      return (
+        <div
+          data-slot="sidebar"
+          data-sidebar="sidebar"
+          data-mobile="true"
+          className={cn(
+            mobileVisible
+              ? "flex flex-1 min-h-0 w-full flex-col overflow-hidden bg-sidebar text-sidebar-foreground"
+              : "hidden",
+            className
+          )}
+          {...props}
+        >
+          {children}
+        </div>
+      )
+    }
+
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent

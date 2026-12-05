@@ -18,11 +18,8 @@ export default function QuestionCardAnswered({
         <span>Clarification Answered</span>
       </div>
       <p className="text-zinc-400 text-[12px] leading-relaxed break-words">{question}</p>
-      <div className="bg-[#391e66] border border-[#6366f1]/40 text-purple-100 px-3 py-2 rounded-xl text-[12.5px] sm:text-[13px] font-medium flex items-center justify-between gap-2.5 shadow-xs">
-        <span className="min-w-0 flex-1 break-words leading-snug">{submittedText}</span>
-        <span className="text-[10px] uppercase font-mono tracking-wider text-purple-200 bg-purple-900/80 px-2 py-0.5 rounded-md border border-purple-400/40 shrink-0">
-          Selected
-        </span>
+      <div className="bg-[#391e66] border border-[#6366f1]/40 text-purple-100 px-3 py-2 rounded-xl text-[12.5px] sm:text-[13px] font-medium leading-snug break-words shadow-xs">
+        {submittedText}
       </div>
     </div>
   );

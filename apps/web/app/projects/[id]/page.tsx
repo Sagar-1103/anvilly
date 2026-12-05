@@ -4,6 +4,9 @@ import { use, useEffect, useRef, useState } from "react";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import ChatSidebar from "@/components/project/chat-sidebar";
 import RightHeader from "@/components/project/right-header";
+import MobileProjectHeader, {
+  type MobileIDEView,
+} from "@/components/project/header/MobileProjectHeader";
 import PreviewViewport from "@/components/project/preview-viewport";
 import ProjectNotFound from "@/components/project/ProjectNotFound";
 import ProjectLoadingScreen from "@/components/project/ProjectLoadingScreen";
@@ -18,6 +21,7 @@ export default function ProjectIDEPage({
 }) {
   const { id: projectId } = use(params);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"chat" | "workspace">("chat");
 
   const sandboxFiles = useSandboxFiles(projectId);
 
@@ -81,6 +85,17 @@ export default function ProjectIDEPage({
     );
   }
 
+  const mobileView: MobileIDEView = mobilePane === "chat" ? "chat" : activeTab;
+
+  const handleMobileSelectView = (view: MobileIDEView) => {
+    if (view === "chat") {
+      setMobilePane("chat");
+    } else {
+      setActiveTab(view);
+      setMobilePane("workspace");
+    }
+  };
+
   return (
     <SidebarProvider
       defaultOpen={true}
@@ -91,7 +106,14 @@ export default function ProjectIDEPage({
         } as React.CSSProperties
       }
     >
-      <div className="flex h-dvh w-full bg-[#18181b] text-zinc-100 overflow-hidden antialiased">
+      <div className="flex flex-col md:flex-row h-dvh w-full bg-[#18181b] text-zinc-100 overflow-hidden antialiased">
+        <MobileProjectHeader
+          activeView={mobileView}
+          onSelectView={handleMobileSelectView}
+          busy={busy}
+          isPreviewReady={isPreviewReady}
+        />
+
         <ChatSidebar
           project={project}
           messages={messages}
@@ -99,9 +121,16 @@ export default function ProjectIDEPage({
           liveThought={liveThought}
           sendPrompt={(promptText) => sendPrompt(promptText, false)}
           onAnswerSubmit={handleAnswerSubmit}
+          mobileVisible={mobileView === "chat"}
         />
 
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <main
+          className={
+            mobileView === "chat"
+              ? "hidden md:flex flex-1 flex-col min-w-0 min-h-0 overflow-hidden"
+              : "flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden"
+          }
+        >
           <RightHeader
             device={device}
             setDevice={setDevice}
