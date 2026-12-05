@@ -108,7 +108,9 @@ function getToolMeta(
   }
 
   if (normalized.includes('bash')) {
-    const cmd = String(args.command || '').trim();
+    const cmd = String(args.command || '')
+      .trim()
+      .replace(/^cd\s+\/home\/user\/app\s*(?:&&|;)\s*/i, '');
     return {
       Icon: Terminal,
       color: '#FBBF24',
@@ -404,6 +406,7 @@ export function ActionGroupCard({
       <ScrollView
         ref={listRef}
         style={styles.expandedList}
+        contentContainerStyle={styles.expandedListContent}
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
       >
@@ -472,6 +475,31 @@ export function ActionGroupCard({
             </View>
           );
         })}
+
+        {isCurrentTurn && !runningAction && (
+          <View
+            style={[
+              styles.actionRow,
+              styles.actionRowActive,
+              {
+                backgroundColor: activeRowBg,
+                borderColor: isDark
+                  ? 'rgba(255, 255, 255, 0.08)'
+                  : colors.border,
+              },
+            ]}
+          >
+            <View style={styles.actionRowLeft}>
+              <ActivityIndicator size="small" color="#6366F1" />
+              <Text
+                style={[styles.plainTargetText, { color: colors.textSecondary }]}
+                numberOfLines={1}
+              >
+                Planning next step...
+              </Text>
+            </View>
+          </View>
+        )}
       </ScrollView>
     </View>
   );
@@ -571,9 +599,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   expandedList: {
-    maxHeight: 230,
+    maxHeight: 240,
+  },
+  expandedListContent: {
     paddingHorizontal: 10,
-    paddingVertical: 8,
+    paddingTop: 6,
+    paddingBottom: 10,
   },
   actionRow: {
     flexDirection: 'row',

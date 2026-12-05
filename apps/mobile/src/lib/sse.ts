@@ -174,54 +174,80 @@ export async function createSSEClient(
 
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
+      const STREAM_IDLE_TIMEOUT_MS = 60_000;
+      let timedOut = false;
+      let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
-      while (true) {
-        const { done, value } = await reader.read();
+      const resetIdleTimer = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, STREAM_IDLE_TIMEOUT_MS);
+      };
 
-        if (aborted || controller.signal.aborted) {
-          try {
-            await reader.cancel();
-          } catch {}
-          if (!settled) {
-            settled = true;
-            options.onAbort?.();
-          }
-          return;
-        }
+      resetIdleTimer();
 
-        if (value) {
-          buffer += decoder
-            .decode(value, { stream: true })
-            .replace(/\r\n/g, '\n')
-            .replace(/\r/g, '\n');
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
 
-          const blocks = buffer.split('\n\n');
-          buffer = blocks.pop() ?? '';
-
-          for (const block of blocks) {
-            if (aborted || controller.signal.aborted) break;
+          if (aborted || controller.signal.aborted) {
             try {
-              parseSSEBlock(block, options.onEvent);
-            } catch (err) {
-              console.warn('SSE event handler error:', err);
+              await reader.cancel();
+            } catch {}
+            if (!settled) {
+              settled = true;
+              if (timedOut) {
+                const err = new Error('Stream stalled waiting for server response') as Error & {
+                  status?: number;
+                };
+                err.status = 0;
+                options.onError(err);
+              } else {
+                options.onAbort?.();
+              }
+            }
+            return;
+          }
+
+          if (value) {
+            resetIdleTimer();
+            buffer += decoder
+              .decode(value, { stream: true })
+              .replace(/\r\n/g, '\n')
+              .replace(/\r/g, '\n');
+
+            const blocks = buffer.split('\n\n');
+            buffer = blocks.pop() ?? '';
+
+            for (const block of blocks) {
+              if (aborted || controller.signal.aborted) break;
+              try {
+                parseSSEBlock(block, options.onEvent);
+              } catch (err) {
+                console.warn('SSE event handler error:', err);
+              }
             }
           }
-        }
 
-        if (done) {
-          buffer += decoder
-            .decode()
-            .replace(/\r\n/g, '\n')
-            .replace(/\r/g, '\n');
-          if (buffer.trim()) {
-            try {
-              parseSSEBlock(buffer, options.onEvent);
-            } catch (err) {
-              console.warn('SSE trailing event handler error:', err);
+          if (done) {
+            buffer += decoder
+              .decode()
+              .replace(/\r\n/g, '\n')
+              .replace(/\r/g, '\n');
+            if (buffer.trim()) {
+              try {
+                parseSSEBlock(buffer, options.onEvent);
+              } catch (err) {
+                console.warn('SSE trailing event handler error:', err);
+              }
             }
+            break;
           }
-          break;
         }
+      } finally {
+        if (idleTimer) clearTimeout(idleTimer);
       }
 
       if (!settled) {

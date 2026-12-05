@@ -17,7 +17,9 @@ import type { UserCredential } from '../../types/project';
 interface ChatInputProps {
   onSend: (prompt: string) => boolean | void;
   onStop?: () => void;
+  onInputFocus?: () => void;
   isBusy: boolean;
+  hasPendingQuestion?: boolean;
   isOffline?: boolean;
   disabled?: boolean;
   selectedCred?: UserCredential | null;
@@ -28,7 +30,9 @@ interface ChatInputProps {
 export function ChatInput({
   onSend,
   onStop,
+  onInputFocus,
   isBusy,
+  hasPendingQuestion = false,
   isOffline = false,
   disabled = false,
   selectedCred,
@@ -91,14 +95,19 @@ export function ChatInput({
         <TextInput
           value={text}
           onChangeText={setText}
-          onFocus={() => setIsFocused(true)}
+          onFocus={() => {
+            setIsFocused(true);
+            onInputFocus?.();
+          }}
           onBlur={() => setIsFocused(false)}
           placeholder={
-            isBusy
-              ? 'Agent is working...'
-              : isOffline
-                ? 'Queue a message...'
-                : 'Describe what to build or change...'
+            hasPendingQuestion
+              ? 'Select or enter your answer above...'
+              : isBusy
+                ? 'Agent is working...'
+                : isOffline
+                  ? 'Queue a message...'
+                  : 'Describe what to build or change...'
           }
           placeholderTextColor={colors.textMuted}
           multiline

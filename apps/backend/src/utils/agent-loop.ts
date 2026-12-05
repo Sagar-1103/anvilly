@@ -51,6 +51,12 @@ export const agentLoop = async (
 
     await syncActiveScratchpad();
 
+    const heartbeatId = setInterval(() => {
+        if (abortSignal?.aborted || !eventStream.isConnected) return;
+        eventStream.sendPing();
+    }, 5000);
+
+    try {
     while (true) {
         if (abortSignal?.aborted) {
             break;
@@ -210,6 +216,9 @@ export const agentLoop = async (
     if (abortSignal?.aborted) {
         await clearActiveSession(userId, projectId);
         return;
+    }
+    } finally {
+        clearInterval(heartbeatId);
     }
     eventStream.send("done", {});
 

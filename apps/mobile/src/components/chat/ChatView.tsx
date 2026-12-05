@@ -5,10 +5,12 @@ import {
   StyleSheet,
   FlatList,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   ActivityIndicator,
   Pressable,
   Alert,
+  type LayoutChangeEvent,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
 } from 'react-native';
@@ -39,6 +41,10 @@ export function ChatView() {
   const isNearBottomRef = useRef(true);
   const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevMsgCountRef = useRef(0);
+  const baselineHeightRef = useRef(0);
+  const currentHeightRef = useRef(0);
+  const keyboardHeightRef = useRef(0);
+  const [androidKeyboardOffset, setAndroidKeyboardOffset] = useState(0);
 
   const {
     currentProjectId,
@@ -150,7 +156,7 @@ export function ChatView() {
     [activeToolCalls]
   );
 
-  const scrollToBottom = useCallback((force = false) => {
+  const scrollToBottom = useCallback((force = false, delayMs = 80) => {
     if (!force && !isNearBottomRef.current) return;
     if (scrollTimerRef.current) {
       clearTimeout(scrollTimerRef.current);
@@ -158,7 +164,7 @@ export function ChatView() {
     scrollTimerRef.current = setTimeout(() => {
       scrollTimerRef.current = null;
       listRef.current?.scrollToEnd({ animated: true });
-    }, 80);
+    }, delayMs);
   }, []);
 
   useEffect(() => {
@@ -167,6 +173,60 @@ export function ChatView() {
         clearTimeout(scrollTimerRef.current);
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const computeAndroidOffset = (kbHeight: number) => {
+      if (Platform.OS !== 'android') return 0;
+      if (kbHeight <= 0) return 0;
+      const shrankBy =
+        baselineHeightRef.current > 0 && currentHeightRef.current > 0
+          ? Math.max(0, baselineHeightRef.current - currentHeightRef.current)
+          : 0;
+      return Math.max(0, kbHeight - shrankBy);
+    };
+
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const kbHeight = e.endCoordinates?.height ?? 0;
+      keyboardHeightRef.current = kbHeight;
+      if (Platform.OS === 'android') {
+        setAndroidKeyboardOffset(computeAndroidOffset(kbHeight));
+      }
+      if (isNearBottomRef.current) {
+        scrollToBottom(true, 60);
+      }
+    });
+
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      keyboardHeightRef.current = 0;
+      if (Platform.OS === 'android') {
+        setAndroidKeyboardOffset(0);
+      }
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [scrollToBottom]);
+
+  const handleContainerLayout = useCallback((e: LayoutChangeEvent) => {
+    const height = e.nativeEvent.layout.height;
+    currentHeightRef.current = height;
+    if (keyboardHeightRef.current <= 0 && !Keyboard.isVisible()) {
+      baselineHeightRef.current = height;
+      return;
+    }
+    if (Platform.OS === 'android' && keyboardHeightRef.current > 0) {
+      const shrankBy =
+        baselineHeightRef.current > 0
+          ? Math.max(0, baselineHeightRef.current - height)
+          : 0;
+      setAndroidKeyboardOffset(Math.max(0, keyboardHeightRef.current - shrankBy));
+    }
   }, []);
 
   useEffect(() => {
@@ -237,7 +297,13 @@ export function ChatView() {
 
   return (
     <KeyboardAvoidingView
-      style={styles.keyboardContainer}
+      style={[
+        styles.keyboardContainer,
+        Platform.OS === 'android' && androidKeyboardOffset > 0
+          ? { paddingBottom: androidKeyboardOffset }
+          : null,
+      ]}
+      onLayout={handleContainerLayout}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 104 : 0}
     >
@@ -277,24 +343,6 @@ export function ChatView() {
         keyboardShouldPersistTaps="handled"
         onScroll={handleScroll}
         scrollEventThrottle={100}
-        ListHeaderComponent={
-          isReconciling ? (
-            <View
-              style={[
-                styles.syncPill,
-                {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-              <Text style={[styles.syncText, { color: colors.textSecondary }]}>
-                Syncing latest AI response...
-              </Text>
-            </View>
-          ) : undefined
-        }
         renderItem={({ item }) => {
           if (item.kind === 'action-group') {
             return <ActionGroupCard actions={item.actions} />;
@@ -337,7 +385,7 @@ export function ChatView() {
                     expired: msg.expired ?? qData.expired,
                   }}
                   isOffline={!isConnected}
-                  onCustomFocus={() => scrollToBottom(true)}
+                  onCustomFocus={() => scrollToBottom(true, 220)}
                   onAnswer={async (ans) => {
                     await answerQuestion(qData.questionId, ans);
                   }}
@@ -363,7 +411,7 @@ export function ChatView() {
                 <QnACard
                   question={pendingQuestion}
                   isOffline={!isConnected}
-                  onCustomFocus={() => scrollToBottom(true)}
+                  onCustomFocus={() => scrollToBottom(true, 220)}
                   onAnswer={async (ans) => {
                     await answerQuestion(pendingQuestion.questionId, ans);
                   }}
@@ -388,6 +436,24 @@ export function ChatView() {
             liveActions.length === 0 &&
             !pendingQuestion ? (
               <AgentThinking />
+            ) : null}
+
+            {/* Background session reconciliation indicator */}
+            {isReconciling && !isBusy ? (
+              <View
+                style={[
+                  styles.syncPill,
+                  {
+                    backgroundColor: colors.surfaceElevated,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+                <Text style={[styles.syncText, { color: colors.textSecondary }]}>
+                  Syncing latest AI response...
+                </Text>
+              </View>
             ) : null}
 
             {/* Offline queued prompts for this project */}
@@ -465,7 +531,9 @@ export function ChatView() {
       <ChatInput
         onSend={handleSend}
         onStop={abortStreaming}
+        onInputFocus={() => scrollToBottom(true, 100)}
         isBusy={isBusy}
+        hasPendingQuestion={Boolean(pendingQuestion)}
         isOffline={!isConnected}
         selectedCred={selectedCred}
         activeModel={resolvedModel}
@@ -503,10 +571,11 @@ const styles = StyleSheet.create({
   listContent: {
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.lg,
   },
   footerWrap: {
-    gap: 4,
+    gap: 6,
+    paddingBottom: 4,
   },
   errorBanner: {
     flexDirection: 'row',

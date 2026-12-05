@@ -74,6 +74,19 @@ interface ChatState {
 }
 
 const STALE_AUTO_REFRESH_MS = 60 * 60 * 1000;
+const RECONCILE_POLL_MS = 3500;
+const MAX_RECONCILE_ATTEMPTS = 18;
+
+let reconcileTimer: ReturnType<typeof setTimeout> | null = null;
+let reconcileAttempt = 0;
+
+function stopReconcileTimer(): void {
+  if (reconcileTimer) {
+    clearTimeout(reconcileTimer);
+    reconcileTimer = null;
+  }
+  reconcileAttempt = 0;
+}
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -210,6 +223,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const hasCached = Array.isArray(cachedMessages);
 
     if (get().currentProjectId !== projectId) {
+      stopReconcileTimer();
       get().abortStreaming({ cancelBackend: false });
       set({
         currentProjectId: projectId,
@@ -442,12 +456,26 @@ export const useChatStore = create<ChatState>((set, get) => ({
           messages: hydratedMessages,
           pendingQuestion: restoredPendingQuestion,
           isLoadingHistory: false,
-          isReconciling: false,
+          isReconciling: Boolean(payload.hasActiveSession),
           wasBusyWhenBackgrounded: false,
           isStale: false,
           lastFetchedAt: fetchedAt,
           error: null,
         });
+
+        if (payload.hasActiveSession && reconcileAttempt < MAX_RECONCILE_ATTEMPTS) {
+          if (reconcileTimer) clearTimeout(reconcileTimer);
+          reconcileAttempt += 1;
+          reconcileTimer = setTimeout(() => {
+            reconcileTimer = null;
+            const current = get();
+            if (current.currentProjectId === projectId && !current.isBusy) {
+              void current.loadProjectAndHistory(projectId, { silent: true });
+            }
+          }, RECONCILE_POLL_MS);
+        } else {
+          stopReconcileTimer();
+        }
 
         // Auto-start initial prompt for freshly created projects (matches Web IDE flow)
         const initialPrompt = payload.userPrompt?.trim();
@@ -527,6 +555,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     const projectId = currentProjectId;
+    stopReconcileTimer();
     const controller = new AbortController();
 
     // 1. Optimistic User Bubble
@@ -814,6 +843,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
             !get().streamingText &&
             get().activeToolCalls.length === 0;
 
+          const canAutoReconcile =
+            receivedStreamData &&
+            !options.throwOnError &&
+            (err.status === 0 || err.status === undefined);
+
           set((state) => ({
             messages: shouldRollbackOptimistic
               ? state.messages.filter((m) => m.id !== userMsg.id)
@@ -827,12 +861,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
             activeToolCalls: [],
             pendingQuestion: null,
             isBusy: false,
-            error: options.throwOnError
+            isReconciling: canAutoReconcile,
+            error: options.throwOnError || canAutoReconcile
               ? state.error
               : err.message || 'Connection lost during streaming',
             activeClient: null,
             activeAbortController: null,
           }));
+
+          if (canAutoReconcile) {
+            reconcileAttempt = 0;
+            void get().loadProjectAndHistory(projectId, { silent: true });
+          }
+
           finishErr(err);
         },
         onDone: () => {
@@ -1013,6 +1054,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   abortStreaming: (options = {}) => {
+    stopReconcileTimer();
     const {
       activeAbortController,
       activeClient,
