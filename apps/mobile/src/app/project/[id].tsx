@@ -48,6 +48,7 @@ export default function ProjectWorkspaceScreen() {
   const projectDetails = useChatStore((s) => s.projectDetails);
   const hasNoMessages = useChatStore((s) => s.messages.length === 0);
   const isBusy = useChatStore((s) => s.isBusy);
+  const previewRefreshTick = useChatStore((s) => s.previewRefreshTick);
   const isReconciling = useChatStore((s) => s.isReconciling);
   const isStale = useChatStore((s) => s.isStale);
   const chatError = useChatStore((s) => s.error);
@@ -507,6 +508,7 @@ export default function ProjectWorkspaceScreen() {
               initialTunnelUrl={projectDetails?.tunnelUrl || project?.tunnelUrl}
               initialExpoUrl={projectDetails?.expoUrl}
               isActive={activeTab === 'preview'}
+              refreshTick={previewRefreshTick}
             />
           ) : null}
         </View>

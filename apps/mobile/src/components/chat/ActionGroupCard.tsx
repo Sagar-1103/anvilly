@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,12 +9,12 @@ import {
   Platform,
 } from 'react-native';
 import {
-  FileCode,
-  Eye,
+  FileEdit,
+  FileCode2,
   Trash2,
   Terminal,
   Hammer,
-  Play,
+  Rocket,
   Check,
   AlertCircle,
   ChevronDown,
@@ -38,65 +38,120 @@ interface ActionGroupCardProps {
   isCurrentTurn?: boolean;
 }
 
+interface ToolMeta {
+  Icon: typeof FileEdit;
+  color: string;
+  activeVerb: string;
+  doneVerb: string;
+  target: string;
+  isCodeTarget: boolean;
+}
+
+function cleanSandboxPath(raw: unknown): string {
+  return String(raw || '')
+    .replace(/^\/home\/user\/app\//, '')
+    .replace(/^\//, '')
+    .trim();
+}
+
 function getToolMeta(
   name: string,
   args: Record<string, any> = {},
   colors: any
-) {
+): ToolMeta {
   const normalized = (name || '').toLowerCase().replace(/_/g, '');
-  if (normalized.includes('writefile') || normalized.includes('createfile') || normalized.includes('updatefile')) {
-    const target = args.filepath || args.path || args.location || args.fileName || '';
-    const short = String(target).replace(/^\/home\/user\/app\//, '').replace(/^\//, '');
+
+  if (
+    normalized.includes('writefile') ||
+    normalized.includes('createfile') ||
+    normalized.includes('updatefile')
+  ) {
+    const target = cleanSandboxPath(
+      args.filepath || args.filePath || args.path || args.location || args.fileName
+    );
     return {
-      Icon: FileCode,
+      Icon: FileEdit,
       color: '#818CF8',
-      label: short ? `Writing ${short}` : 'Writing file',
+      activeVerb: 'Writing',
+      doneVerb: 'Wrote',
+      target: target || 'file',
+      isCodeTarget: Boolean(target),
     };
   }
+
   if (normalized.includes('readfile')) {
-    const target = args.filepath || args.path || args.location || '';
-    const short = String(target).replace(/^\/home\/user\/app\//, '').replace(/^\//, '');
+    const target = cleanSandboxPath(
+      args.filepath || args.filePath || args.path || args.location
+    );
     return {
-      Icon: Eye,
+      Icon: FileCode2,
       color: '#38BDF8',
-      label: short ? `Reading ${short}` : 'Reading file',
+      activeVerb: 'Reading',
+      doneVerb: 'Read',
+      target: target || 'file',
+      isCodeTarget: Boolean(target),
     };
   }
+
   if (normalized.includes('deletefile')) {
-    const target = args.filepath || args.path || args.location || '';
-    const short = String(target).replace(/^\/home\/user\/app\//, '').replace(/^\//, '');
+    const target = cleanSandboxPath(
+      args.filepath || args.filePath || args.path || args.location
+    );
     return {
       Icon: Trash2,
       color: colors.danger,
-      label: short ? `Deleting ${short}` : 'Deleting file',
+      activeVerb: 'Deleting',
+      doneVerb: 'Deleted',
+      target: target || 'file',
+      isCodeTarget: Boolean(target),
     };
   }
+
   if (normalized.includes('bash')) {
     const cmd = String(args.command || '').trim();
     return {
       Icon: Terminal,
       color: '#FBBF24',
-      label: cmd ? `Running ${cmd.slice(0, 48)}` : 'Running command',
+      activeVerb: 'Running',
+      doneVerb: 'Ran',
+      target: cmd || 'command',
+      isCodeTarget: Boolean(cmd),
     };
   }
+
   if (normalized.includes('build')) {
     return {
       Icon: Hammer,
       color: '#A78BFA',
-      label: 'Building project',
+      activeVerb: 'Building',
+      doneVerb: 'Built',
+      target: 'project',
+      isCodeTarget: false,
     };
   }
+
   if (normalized.includes('run')) {
     return {
-      Icon: Play,
+      Icon: Rocket,
       color: '#34D399',
-      label: 'Restarting dev server',
+      activeVerb: 'Restarting',
+      doneVerb: 'Restarted',
+      target: 'dev server',
+      isCodeTarget: false,
     };
   }
+
+  const readable = (name || 'action')
+    .replace(/_tool$/i, '')
+    .replace(/_/g, ' ')
+    .trim();
   return {
     Icon: Wrench,
     color: colors.textSecondary,
-    label: (name || 'Action').replace(/_tool$/i, '').replace(/_/g, ' '),
+    activeVerb: 'Running',
+    doneVerb: 'Ran',
+    target: readable || 'action',
+    isCodeTarget: false,
   };
 }
 
@@ -106,19 +161,37 @@ export function ActionGroupCard({
 }: ActionGroupCardProps) {
   const { colors, isDark } = useTheme();
   const [isExpanded, setIsExpanded] = useState(false);
-
-  if (actions.length === 0) return null;
+  const listRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const isAnyRunning = actions.some((a) => a.status === 'running');
   const isLive = isCurrentTurn || isAnyRunning;
-  const activeAction = [...actions].reverse().find((a) => a.status === 'running') || actions[actions.length - 1];
+  const runningAction = [...actions].reverse().find((a) => a.status === 'running');
   const completedCount = actions.filter((a) => a.status !== 'running').length;
+
+  useEffect(() => {
+    if (isExpanded && actions.length > 0) {
+      const timer = setTimeout(() => {
+        listRef.current?.scrollToEnd({ animated: true });
+      }, 60);
+      return () => clearTimeout(timer);
+    }
+  }, [actions.length, isExpanded]);
+
+  if (actions.length === 0) return null;
 
   const uniqueKinds: string[] = [];
   for (const a of actions) {
     const key = (a.name || '').toLowerCase();
     if (!uniqueKinds.includes(key)) uniqueKinds.push(key);
   }
+
+  const monoFont = Platform.OS === 'ios' ? 'Menlo' : 'monospace';
+
+  const pillBg = isDark ? '#2C2C32' : '#EEF0F4';
+  const pillBorder = isDark ? '#3E3E48' : '#DCDFE6';
+  const activeRowBg = isDark ? '#2B2B31' : '#F4F4F8';
+  const cardBg = isDark ? '#242429' : colors.surface;
+  const cardBorder = isDark ? 'rgba(255, 255, 255, 0.1)' : colors.border;
 
   const toggleExpand = () => {
     if (Platform.OS !== 'web') {
@@ -129,10 +202,67 @@ export function ActionGroupCard({
     setIsExpanded((v) => !v);
   };
 
+  const renderVerbTarget = (
+    meta: ToolMeta,
+    isDone: boolean,
+    compact = false
+  ) => {
+    const verb = isDone ? meta.doneVerb : meta.activeVerb;
+    return (
+      <View style={styles.verbTargetRow}>
+        <Text
+          style={[
+            styles.verbText,
+            { color: isDone ? colors.textSecondary : colors.text },
+          ]}
+        >
+          {verb}
+        </Text>
+        {meta.isCodeTarget ? (
+          <View
+            style={[
+              styles.targetPill,
+              {
+                backgroundColor: pillBg,
+                borderColor: pillBorder,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.targetPillText,
+                {
+                  color: isDone ? colors.textSecondary : colors.text,
+                  fontFamily: monoFont,
+                },
+              ]}
+              numberOfLines={1}
+              ellipsizeMode={compact ? 'tail' : 'middle'}
+            >
+              {meta.target}
+            </Text>
+          </View>
+        ) : (
+          <Text
+            style={[
+              styles.plainTargetText,
+              { color: isDone ? colors.textSecondary : colors.text },
+            ]}
+            numberOfLines={1}
+          >
+            {meta.target}
+          </Text>
+        )}
+      </View>
+    );
+  };
+
   if (!isExpanded) {
     if (isLive) {
-      const activeMeta = getToolMeta(activeAction.name, activeAction.arguments, colors);
-      const ActiveIcon = activeMeta.Icon;
+      const activeMeta = runningAction
+        ? getToolMeta(runningAction.name, runningAction.arguments, colors)
+        : null;
+      const ActiveIcon = activeMeta?.Icon;
 
       return (
         <Pressable
@@ -140,22 +270,29 @@ export function ActionGroupCard({
           style={({ pressed }) => [
             styles.livePillCard,
             {
-              backgroundColor: colors.surface,
-              borderColor: isDark ? 'rgba(99, 102, 241, 0.35)' : 'rgba(99, 102, 241, 0.28)',
+              backgroundColor: cardBg,
+              borderColor: isDark
+                ? 'rgba(99, 102, 241, 0.32)'
+                : 'rgba(99, 102, 241, 0.25)',
             },
-            pressed && { opacity: 0.8 },
+            pressed && { opacity: 0.85 },
           ]}
         >
           <View style={styles.liveLeft}>
             <ActivityIndicator size="small" color="#6366F1" />
-            <ActiveIcon size={14} color={activeMeta.color} strokeWidth={2} />
-            <Text
-              style={[styles.liveText, { color: colors.text }]}
-              numberOfLines={1}
-              ellipsizeMode="middle"
-            >
-              {activeMeta.label}
-            </Text>
+            {activeMeta && ActiveIcon ? (
+              <>
+                <ActiveIcon size={14} color={activeMeta.color} strokeWidth={2} />
+                {renderVerbTarget(activeMeta, false, true)}
+              </>
+            ) : (
+              <Text
+                style={[styles.plainTargetText, { color: colors.textSecondary }]}
+                numberOfLines={1}
+              >
+                Planning next step...
+              </Text>
+            )}
           </View>
 
           <View style={styles.liveRight}>
@@ -163,12 +300,17 @@ export function ActionGroupCard({
               style={[
                 styles.countPill,
                 {
-                  backgroundColor: colors.surfaceElevated,
-                  borderColor: colors.border,
+                  backgroundColor: pillBg,
+                  borderColor: pillBorder,
                 },
               ]}
             >
-              <Text style={[styles.countText, { color: colors.textSecondary }]}>
+              <Text
+                style={[
+                  styles.countText,
+                  { color: colors.textSecondary, fontFamily: monoFont },
+                ]}
+              >
                 {actions.length} {actions.length === 1 ? 'action' : 'actions'}
               </Text>
             </View>
@@ -178,7 +320,7 @@ export function ActionGroupCard({
       );
     }
 
-    // Completed history state — clean unobtrusive row matching Web ActionGroup
+    // Completed history state — clean minimal row matching Web ActionGroup
     return (
       <Pressable
         onPress={toggleExpand}
@@ -194,13 +336,18 @@ export function ActionGroupCard({
             return <Icon key={i} size={13} color={meta.color} strokeWidth={2} />;
           })}
           {uniqueKinds.length > 4 && (
-            <Text style={[styles.moreIconsText, { color: colors.textMuted }]}>
+            <Text
+              style={[
+                styles.moreIconsText,
+                { color: colors.textMuted, fontFamily: monoFont },
+              ]}
+            >
               +{uniqueKinds.length - 4}
             </Text>
           )}
         </View>
         <Text style={[styles.historyLabel, { color: colors.textSecondary }]}>
-          {actions.length} {actions.length === 1 ? 'action' : 'actions'} completed
+          {actions.length} {actions.length === 1 ? 'action' : 'actions'}
         </Text>
         <ChevronDown size={13} color={colors.textMuted} />
       </Pressable>
@@ -213,8 +360,8 @@ export function ActionGroupCard({
       style={[
         styles.expandedCard,
         {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
+          backgroundColor: cardBg,
+          borderColor: cardBorder,
         },
       ]}
     >
@@ -222,11 +369,17 @@ export function ActionGroupCard({
         onPress={toggleExpand}
         style={[
           styles.expandedHeader,
-          { borderBottomColor: colors.border },
+          {
+            borderBottomColor: isDark
+              ? 'rgba(255, 255, 255, 0.08)'
+              : colors.border,
+          },
         ]}
       >
         <View style={styles.expandedHeaderLeft}>
           {isAnyRunning ? (
+            <ActivityIndicator size="small" color="#6366F1" />
+          ) : isCurrentTurn ? (
             <ActivityIndicator size="small" color="#6366F1" />
           ) : (
             <Check size={14} color="#10B981" strokeWidth={2.4} />
@@ -234,19 +387,22 @@ export function ActionGroupCard({
           <Text style={[styles.expandedTitle, { color: colors.text }]}>
             {isAnyRunning
               ? `Executing actions (${completedCount}/${actions.length})`
-              : `${actions.length} ${actions.length === 1 ? 'action' : 'actions'} completed`}
+              : isCurrentTurn
+                ? 'Planning next step...'
+                : `${actions.length} ${actions.length === 1 ? 'action' : 'actions'} completed`}
           </Text>
         </View>
 
         <View style={styles.collapseRow}>
           <Text style={[styles.collapseText, { color: colors.textMuted }]}>
-            Hide
+            Show less
           </Text>
           <ChevronUp size={13} color={colors.textMuted} />
         </View>
       </Pressable>
 
       <ScrollView
+        ref={listRef}
         style={styles.expandedList}
         nestedScrollEnabled
         showsVerticalScrollIndicator={false}
@@ -256,30 +412,63 @@ export function ActionGroupCard({
           const Icon = meta.Icon;
           const isRunning = action.status === 'running';
           const isFailed = action.status === 'failed';
+          const isDone = !isRunning && !isFailed;
 
           return (
-            <View key={action.id || idx} style={styles.actionRow}>
-              <Icon size={13.5} color={meta.color} strokeWidth={2} />
-              <Text
-                style={[
-                  styles.actionLabel,
+            <View
+              key={action.id || idx}
+              style={[
+                styles.actionRow,
+                isRunning && [
+                  styles.actionRowActive,
                   {
-                    color: colors.textSecondary,
-                    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+                    backgroundColor: activeRowBg,
+                    borderColor: isDark
+                      ? 'rgba(255, 255, 255, 0.08)'
+                      : colors.border,
                   },
-                ]}
-                numberOfLines={1}
-                ellipsizeMode="middle"
-              >
-                {meta.label}
-              </Text>
-              {isRunning ? (
-                <ActivityIndicator size="small" color="#6366F1" />
-              ) : isFailed ? (
-                <AlertCircle size={13} color={colors.danger} />
-              ) : (
-                <Check size={12.5} color="#10B981" strokeWidth={2.3} />
-              )}
+                ],
+              ]}
+            >
+              <View style={styles.actionRowLeft}>
+                {isRunning ? (
+                  <ActivityIndicator size="small" color="#6366F1" />
+                ) : (
+                  <Icon
+                    size={13.5}
+                    color={meta.color}
+                    strokeWidth={2}
+                  />
+                )}
+                {renderVerbTarget(meta, isDone)}
+              </View>
+
+              <View style={styles.actionRowRight}>
+                {isRunning ? (
+                  <View
+                    style={[
+                      styles.runningBadge,
+                      {
+                        backgroundColor: cardBg,
+                        borderColor: cardBorder,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.runningBadgeText,
+                        { color: colors.textSecondary, fontFamily: monoFont },
+                      ]}
+                    >
+                      running
+                    </Text>
+                  </View>
+                ) : isFailed ? (
+                  <AlertCircle size={13.5} color={colors.danger} />
+                ) : (
+                  <Check size={13} color="#10B981" strokeWidth={2.4} />
+                )}
+              </View>
             </View>
           );
         })}
@@ -295,7 +484,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: Radius.md + 2,
     borderWidth: 1,
     marginVertical: 5,
@@ -307,15 +496,11 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  liveText: {
-    fontSize: 12.5,
-    fontWeight: '500',
-    flex: 1,
-  },
   liveRight: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexShrink: 0,
   },
   countPill: {
     paddingHorizontal: 8,
@@ -340,7 +525,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    opacity: 0.85,
+    opacity: 0.8,
   },
   moreIconsText: {
     fontSize: 10,
@@ -368,6 +553,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
+    minWidth: 0,
   },
   expandedTitle: {
     fontSize: 12.5,
@@ -377,24 +564,76 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 0,
   },
   collapseText: {
     fontSize: 11,
     fontWeight: '500',
   },
   expandedList: {
-    maxHeight: 220,
-    paddingHorizontal: 12,
+    maxHeight: 230,
+    paddingHorizontal: 10,
     paddingVertical: 8,
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 5.5,
+    borderRadius: 8,
+    marginBottom: 2,
   },
-  actionLabel: {
-    fontSize: 11.5,
+  actionRowActive: {
+    borderWidth: 1,
+  },
+  actionRowLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     flex: 1,
+    minWidth: 0,
+  },
+  actionRowRight: {
+    flexShrink: 0,
+    marginLeft: 4,
+  },
+  verbTargetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+    minWidth: 0,
+  },
+  verbText: {
+    fontSize: 12,
+    fontWeight: '500',
+    flexShrink: 0,
+  },
+  targetPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+    borderWidth: 1,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  targetPillText: {
+    fontSize: 11,
+  },
+  plainTargetText: {
+    fontSize: 12,
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  runningBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+    borderWidth: 1,
+  },
+  runningBadgeText: {
+    fontSize: 10,
   },
 });

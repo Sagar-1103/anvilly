@@ -22,6 +22,7 @@ interface PreviewContainerProps {
   initialTunnelUrl?: string | null;
   initialExpoUrl?: string | null;
   isActive?: boolean;
+  refreshTick?: number;
 }
 
 export function PreviewContainer({
@@ -31,6 +32,7 @@ export function PreviewContainer({
   initialTunnelUrl,
   initialExpoUrl,
   isActive = true,
+  refreshTick = 0,
 }: PreviewContainerProps) {
   const { colors } = useTheme();
   const { isConnected } = useNetwork();
@@ -50,6 +52,7 @@ export function PreviewContainer({
     initialTunnelUrl,
     initialExpoUrl,
     isActive,
+    refreshTick,
   });
 
   const isMobileTemplate = template === 'node_react_native_expo';
@@ -158,7 +161,13 @@ export function PreviewContainer({
 
   // Web Preview
   if (url) {
-    return <WebPreview url={url} />;
+    return (
+      <WebPreview
+        url={url}
+        refreshTick={refreshTick}
+        isActive={isActive}
+      />
+    );
   }
 
   // Fallback if neither URL is available yet

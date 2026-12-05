@@ -47,6 +47,7 @@ interface ChatState {
   pendingQuestion: QnAQuestion | null;
   pendingInitialRuns: Record<string, SendPromptOptions>;
   autoStartedProjects: Record<string, boolean>;
+  previewRefreshTick: number;
   isBusy: boolean;
   isLoadingHistory: boolean;
   isReconciling: boolean;
@@ -178,6 +179,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   pendingQuestion: null,
   pendingInitialRuns: {},
   autoStartedProjects: {},
+  previewRefreshTick: 0,
   isBusy: false,
   isLoadingHistory: false,
   isReconciling: false,
@@ -216,6 +218,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         streamingText: '',
         activeToolCalls: [],
         pendingQuestion: null,
+        previewRefreshTick: 0,
         isBusy: false,
         isReconciling: false,
         wasBusyWhenBackgrounded: false,
@@ -699,7 +702,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
               };
             });
           } else if (event === 'tool_call') {
-            const toolName = eventData?.name || 'unknown_tool';
+            if (!eventData?.name) return;
+            const toolName = String(eventData.name);
             const toolArgs = eventData?.arguments || {};
             const callId = eventData?.callId;
 
@@ -748,7 +752,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
               };
             });
           } else if (event === 'tool_call_end') {
-            const toolName = eventData?.name;
+            if (!eventData?.name) return;
+            const toolName = String(eventData.name);
             const callId = eventData?.callId;
             if (isQnaToolName(toolName)) {
               return;
@@ -767,6 +772,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
                 }),
               };
             });
+          } else if (event === 'restart_project') {
+            set((state) => ({
+              previewRefreshTick: state.previewRefreshTick + 1,
+            }));
           } else if (event === 'error') {
             const errPayload = eventData as SSEErrorPayload;
             set({

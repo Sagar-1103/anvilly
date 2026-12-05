@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -14,21 +14,70 @@ const WebViewComponent = WebView as any;
 
 interface WebPreviewProps {
   url: string;
+  refreshTick?: number;
+  isActive?: boolean;
 }
 
-export function WebPreview({ url }: WebPreviewProps) {
+export function WebPreview({
+  url,
+  refreshTick = 0,
+  isActive = true,
+}: WebPreviewProps) {
   const { colors, isDark } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const webViewRef = useRef<any>(null);
   const [loading, setLoading] = useState(true);
+  const lastReloadedTickRef = useRef(refreshTick);
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const transientRetriesRef = useRef(0);
 
   const containerWidth = Math.min(375, windowWidth - 24);
+
+  useEffect(() => {
+    return () => {
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (refreshTick <= lastReloadedTickRef.current) return;
+    if (!isActive) return;
+
+    const wasImmediateSwitch = true;
+    lastReloadedTickRef.current = refreshTick;
+    transientRetriesRef.current = 0;
+
+    if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+    // Give PM2/Bun a brief moment if restart_project just fired while already viewing Preview
+    reloadTimerRef.current = setTimeout(
+      () => {
+        reloadTimerRef.current = null;
+        webViewRef.current?.reload();
+      },
+      wasImmediateSwitch ? 900 : 0
+    );
+  }, [refreshTick, isActive]);
+
+  const scheduleTransientRetry = () => {
+    if (transientRetriesRef.current >= 2) return;
+    transientRetriesRef.current += 1;
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      webViewRef.current?.reload();
+    }, 1500);
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <PreviewToolbar
         url={url}
-        onReload={() => webViewRef.current?.reload()}
+        onReload={() => {
+          transientRetriesRef.current = 0;
+          webViewRef.current?.reload();
+        }}
       />
 
       <View style={styles.previewStage}>
@@ -54,7 +103,21 @@ export function WebPreview({ url }: WebPreviewProps) {
             ref={webViewRef}
             source={{ uri: url }}
             onLoadStart={() => setLoading(true)}
-            onLoadEnd={() => setLoading(false)}
+            onLoadEnd={() => {
+              setLoading(false);
+            }}
+            onLoad={() => {
+              transientRetriesRef.current = 0;
+            }}
+            onError={() => {
+              scheduleTransientRetry();
+            }}
+            onHttpError={(e: any) => {
+              const status = e?.nativeEvent?.statusCode;
+              if (typeof status === 'number' && status >= 500) {
+                scheduleTransientRetry();
+              }
+            }}
             style={styles.webview}
             javaScriptEnabled
             domStorageEnabled

@@ -43,7 +43,7 @@ export const runProjectToolHandler = async(sandbox:Sandbox, eventStream: EventSt
 
         return response;
     } catch (error) {
-        console.log(error);
+        // console.log(error);
         return { error: (error as Error).message };
     }
 }

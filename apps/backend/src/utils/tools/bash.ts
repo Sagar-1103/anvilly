@@ -27,10 +27,9 @@ export const bashToolHandler = async(sandbox: Sandbox, eventStream: EventStream,
     const { command } = args
     const response = await sandbox.commands.run(command, { cwd:"/home/user/app", timeoutMs:env.sandboxTimeoutMs });
 
-    eventStream.send("tool_call",response);
     return response;
   } catch (error) {
-    console.log(error);
+    // console.log(error);
 
     return { error: (error as Error).message };
   }

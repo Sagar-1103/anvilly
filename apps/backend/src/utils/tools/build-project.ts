@@ -27,10 +27,9 @@ export const buildProjectToolHandler = async (sandbox: Sandbox, eventStream: Eve
             timeoutMs: env.sandboxTimeoutMs,
         });
 
-        eventStream.send("tool_call", response);
         return response;
     } catch (error) {
-        console.log(error);
+        // console.log(error);
         
         return { error: (error as Error).message };
     }

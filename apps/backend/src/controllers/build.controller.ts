@@ -241,7 +241,7 @@ export const triggerProjectBuild = async (
         `cd /home/user/app && ` +
         `EXPO_TOKEN="${expoCred.token}" npx --yes eas-cli init ${accountFlag} --force --non-interactive`;
 
-      console.log(`[triggerProjectBuild] Initializing EAS project for @${expoCred.username || "user"}...`);
+      // console.log(`[triggerProjectBuild] Initializing EAS project for @${expoCred.username || "user"}...`);
       const initResult = await runSandboxCommand(sandbox, initCmd, { timeoutMs: 60000 });
       if (initResult.exitCode !== 0) {
         console.error("[triggerProjectBuild] eas init failed exit code:", initResult.exitCode, initResult.stderr || initResult.stdout);

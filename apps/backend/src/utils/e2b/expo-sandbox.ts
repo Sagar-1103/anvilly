@@ -19,8 +19,8 @@ async function safeRun(
             timeoutMs: COMMAND_TIMEOUT_MS,
             ...opts,
         });
-    } catch (err) {
-        console.warn(`[expo-sandbox] Command failed: "${cmd}"`, (err as Error).message);
+    } catch {
+        // console.warn(`[expo-sandbox] Command failed: "${cmd}"`, (err as Error).message);
         return null;
     }
 }
@@ -150,7 +150,7 @@ export async function ensureExpoRunning(
                 };
             }
         } catch {
-            console.log("[expo-sandbox] Old tunnel unreachable, reinitializing...");
+            // console.log("[expo-sandbox] Old tunnel unreachable, reinitializing...");
         }
     }
 

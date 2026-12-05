@@ -190,7 +190,7 @@ export const agentLoop = async (
             eventStream.send("tool_call", { name: toolCall.name, arguments: toolCall.arguments });
             const result = await handler(sandbox, eventStream, toolCall.arguments, { userId, projectId });
             eventStream.send("tool_call_end", { name: toolCall.name });
-            console.log(toolCall.name, " | ", JSON.stringify(toolCall.arguments), " | ", toolCall);
+            // console.log(toolCall.name, " | ", JSON.stringify(toolCall.arguments), " | ", toolCall);
             activeTurnMessages.push({
                 role: "AI",
                 type: "TOOL_CALL",
@@ -305,8 +305,8 @@ export const agentLoop = async (
             const host = sandbox.getHost(3000);
             if (host) {
                 const targetUrl = "https://" + host;
-                captureProjectScreenshot(projectId, targetUrl).catch((err) => {
-                    console.log("Background screenshot error:", err);
+                captureProjectScreenshot(projectId, targetUrl).catch(() => {
+                    // console.log("Background screenshot error:", err);
                 });
             }
         } catch (e) {

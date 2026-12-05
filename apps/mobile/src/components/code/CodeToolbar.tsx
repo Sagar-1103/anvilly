@@ -118,8 +118,9 @@ export function CodeToolbar({
                   ? 'rgba(139, 92, 246, 0.4)'
                   : 'rgba(124, 58, 237, 0.3)'
                 : colors.border,
+              opacity: isLoading ? 0.45 : 1,
             },
-            pressed && { opacity: 0.65 },
+            pressed && !isLoading && { opacity: 0.65 },
           ]}
         >
           <Search
@@ -146,8 +147,9 @@ export function CodeToolbar({
                   ? 'rgba(139, 92, 246, 0.4)'
                   : 'rgba(124, 58, 237, 0.3)'
                 : colors.border,
+              opacity: isLoading ? 0.45 : 1,
             },
-            pressed && { opacity: 0.65 },
+            pressed && !isLoading && { opacity: 0.65 },
           ]}
         >
           <WrapText

@@ -109,14 +109,16 @@ export function FileTree({
           {onExpandAll && onCollapseAll && tree.length > 0 && (
             <Pressable
               onPress={hasExpandedAny ? onCollapseAll : onExpandAll}
+              disabled={isLoading}
               hitSlop={8}
               style={({ pressed }) => [
                 styles.iconBtn,
                 {
                   backgroundColor: colors.surfaceElevated,
                   borderColor: colors.border,
+                  opacity: isLoading ? 0.4 : 1,
                 },
-                pressed && { opacity: 0.6 },
+                pressed && !isLoading && { opacity: 0.6 },
               ]}
             >
               {hasExpandedAny ? (
@@ -140,6 +142,7 @@ export function FileTree({
               if (showSearch) setSearchQuery('');
               setShowSearch((v) => !v);
             }}
+            disabled={isLoading}
             hitSlop={8}
             style={({ pressed }) => [
               styles.iconBtn,
@@ -148,8 +151,9 @@ export function FileTree({
                   ? colors.surfaceHover
                   : colors.surfaceElevated,
                 borderColor: colors.border,
+                opacity: isLoading ? 0.4 : 1,
               },
-              pressed && { opacity: 0.6 },
+              pressed && !isLoading && { opacity: 0.6 },
             ]}
           >
             {showSearch ? (
@@ -169,19 +173,16 @@ export function FileTree({
                 {
                   backgroundColor: colors.surfaceElevated,
                   borderColor: colors.border,
+                  opacity: isLoading ? 0.4 : 1,
                 },
-                pressed && { opacity: 0.6 },
+                pressed && !isLoading && { opacity: 0.6 },
               ]}
             >
-              {isLoading ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              ) : (
-                <RotateCw
-                  size={13}
-                  color={colors.textSecondary}
-                  strokeWidth={1.8}
-                />
-              )}
+              <RotateCw
+                size={13}
+                color={colors.textSecondary}
+                strokeWidth={1.8}
+              />
             </Pressable>
           )}
         </View>

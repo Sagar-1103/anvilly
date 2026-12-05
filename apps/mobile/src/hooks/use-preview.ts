@@ -11,6 +11,7 @@ interface UsePreviewOptions {
   initialTunnelUrl?: string | null;
   initialExpoUrl?: string | null;
   isActive?: boolean;
+  refreshTick?: number;
 }
 
 export function usePreview({
@@ -20,6 +21,7 @@ export function usePreview({
   initialTunnelUrl,
   initialExpoUrl,
   isActive = true,
+  refreshTick = 0,
 }: UsePreviewOptions) {
   const [url, setUrl] = useState<string | null>(initialUrl || null);
   const [tunnelUrl, setTunnelUrl] = useState<string | null>(
@@ -31,17 +33,18 @@ export function usePreview({
   const [error, setError] = useState<string | null>(null);
   const { isConnected } = useNetwork();
   const wasOfflineRef = useRef(!isConnected);
+  const lastHandledTickRef = useRef(refreshTick);
 
   useEffect(() => {
-    if (initialUrl) setUrl((prev) => prev || initialUrl);
+    if (initialUrl) setUrl((prev) => initialUrl || prev);
   }, [initialUrl]);
 
   useEffect(() => {
-    if (initialTunnelUrl) setTunnelUrl((prev) => prev || initialTunnelUrl);
+    if (initialTunnelUrl) setTunnelUrl((prev) => initialTunnelUrl || prev);
   }, [initialTunnelUrl]);
 
   useEffect(() => {
-    if (initialExpoUrl) setExpoUrl((prev) => prev || initialExpoUrl);
+    if (initialExpoUrl) setExpoUrl((prev) => initialExpoUrl || prev);
   }, [initialExpoUrl]);
 
   const pingAndLoad = useCallback(
@@ -120,6 +123,18 @@ export function usePreview({
       void pingAndLoad();
     }
   }, [projectId, isConnected, isActive]);
+
+  useEffect(() => {
+    if (refreshTick <= lastHandledTickRef.current) return;
+    if (!isActive || !isConnected) return;
+
+    lastHandledTickRef.current = refreshTick;
+    if (!url && !tunnelUrl) {
+      void pingAndLoad();
+    } else if (template === 'node_react_native_expo') {
+      void pingAndLoad(true);
+    }
+  }, [refreshTick, isActive, isConnected, url, tunnelUrl, template, pingAndLoad]);
 
   return {
     url,

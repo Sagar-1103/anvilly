@@ -537,8 +537,8 @@ export const deleteProject = async (
   try {
     const sandbox = await Sandbox.connect(project.sandboxId);
     await sandbox.kill();
-  } catch (e) {
-    console.log("Could not kill sandbox or sandbox already inactive:", e);
+  } catch {
+    // console.log("Could not kill sandbox or sandbox already inactive:", e);
   }
 
   await prisma.project.delete({

@@ -44,6 +44,7 @@ export type SSEEventName =
   | 'tool_call'
   | 'tool_call_end'
   | 'question'
+  | 'restart_project'
   | 'error'
   | 'done';
 
