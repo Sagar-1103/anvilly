@@ -22,7 +22,8 @@ export const agentLoop = async (
     userPrompt: string,
     template: string | undefined,
     llmProvider: LLMProvider,
-    modelName?: string
+    modelName?: string,
+    abortSignal?: AbortSignal
 ) => {
     const activeModel = modelName || (llmProvider as any)?.defaultModel || DEFAULT_MODEL;
 
@@ -51,6 +52,10 @@ export const agentLoop = async (
     await syncActiveScratchpad();
 
     while (true) {
+        if (abortSignal?.aborted) {
+            break;
+        }
+
         const chatMessages: ChatMessage[] = messagesToChatMessages(activeTurnMessages, {
             previousState,
             template,
@@ -148,7 +153,7 @@ export const agentLoop = async (
                         sandbox,
                         eventStream,
                         toolCall.arguments,
-                        { userId, projectId }
+                        { userId, projectId, abortSignal }
                     );
                     eventStream.send("tool_call_end", { name: toolCall.name });
                     // console.log(toolCall.name, " | ", JSON.stringify(toolCall.arguments), " | ", toolCall);
@@ -171,6 +176,9 @@ export const agentLoop = async (
         }
 
         for (const toolCall of otherCalls) {
+            if (abortSignal?.aborted) {
+                break;
+            }
             calledTool = true;
             const handler = (toolHandlers as any)[toolCall.name];
 
@@ -195,9 +203,13 @@ export const agentLoop = async (
             await syncActiveScratchpad();
         }
 
-        if (!calledTool) {
+        if (!calledTool || abortSignal?.aborted) {
             break;
         }
+    }
+    if (abortSignal?.aborted) {
+        await clearActiveSession(userId, projectId);
+        return;
     }
     eventStream.send("done", {});
 

@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo, useState } from 'react';
+import React, { useRef, useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,10 @@ import {
   ActivityIndicator,
   Pressable,
   Alert,
+  type NativeSyntheticEvent,
+  type NativeScrollEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AlertCircle, CloudUpload, X, Sparkles, WifiOff } from 'lucide-react-native';
 import { useTheme } from '../../hooks/use-theme';
 import { useNetwork } from '../../hooks/use-network';
@@ -23,7 +26,7 @@ import { ActionGroupCard, type GroupedActionItem } from './ActionGroupCard';
 import { AgentThinking } from './AgentThinking';
 import { ChatInput } from './ChatInput';
 import { ModelVaultModal } from '../modals/ModelVaultModal';
-import type { ChatMessage } from '../../types/chat';
+import type { ChatMessage, QnAQuestion } from '../../types/chat';
 
 type TimelineItem =
   | { kind: 'message'; id: string; message: ChatMessage }
@@ -31,7 +34,11 @@ type TimelineItem =
 
 export function ChatView() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const listRef = useRef<FlatList<TimelineItem>>(null);
+  const isNearBottomRef = useRef(true);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevMsgCountRef = useRef(0);
 
   const {
     currentProjectId,
@@ -83,6 +90,11 @@ export function ChatView() {
     credentials.find((c) => c.provider === activeProvider) ||
     credentials[0] ||
     null;
+
+  const resolvedModel =
+    selectedCred && selectedCred.provider === activeProvider && activeModel
+      ? activeModel
+      : selectedCred?.model || undefined;
 
   // Group consecutive non-QnA tool calls into collapsible ActionGroupCards
   const timelineItems = useMemo<TimelineItem[]>(() => {
@@ -138,15 +150,51 @@ export function ChatView() {
     [activeToolCalls]
   );
 
-  const scrollToBottom = () => {
-    setTimeout(() => {
+  const scrollToBottom = useCallback((force = false) => {
+    if (!force && !isNearBottomRef.current) return;
+    if (scrollTimerRef.current) {
+      clearTimeout(scrollTimerRef.current);
+    }
+    scrollTimerRef.current = setTimeout(() => {
+      scrollTimerRef.current = null;
       listRef.current?.scrollToEnd({ animated: true });
-    }, 100);
-  };
+    }, 80);
+  }, []);
 
   useEffect(() => {
-    scrollToBottom();
-  }, [timelineItems.length, streamingText, liveActions.length, pendingQuestion]);
+    return () => {
+      if (scrollTimerRef.current) {
+        clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const prevCount = prevMsgCountRef.current;
+    prevMsgCountRef.current = timelineItems.length;
+    const lastMsg = messages[messages.length - 1];
+    const hasNewUserMsg =
+      timelineItems.length > prevCount && lastMsg?.role === 'USER';
+
+    scrollToBottom(Boolean(hasNewUserMsg || pendingQuestion));
+  }, [
+    timelineItems.length,
+    streamingText,
+    liveActions.length,
+    pendingQuestion,
+    messages,
+    scrollToBottom,
+  ]);
+
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+      const distanceFromBottom =
+        contentSize.height - (contentOffset.y + layoutMeasurement.height);
+      isNearBottomRef.current = distanceFromBottom < 120;
+    },
+    []
+  );
 
   const handleSend = (prompt: string): boolean => {
     if (!selectedCred) {
@@ -162,10 +210,11 @@ export function ChatView() {
       return false;
     }
 
+    isNearBottomRef.current = true;
     void sendPrompt(prompt, {
       provider: selectedCred.provider,
       credentialId: selectedCred.id,
-      model: activeModel || selectedCred.model || undefined,
+      model: resolvedModel,
     });
     return true;
   };
@@ -190,7 +239,7 @@ export function ChatView() {
     <KeyboardAvoidingView
       style={styles.keyboardContainer}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 104 : 0}
     >
       {/* Error Banner */}
       {error && !isOfflineUncached && (
@@ -225,6 +274,9 @@ export function ChatView() {
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        onScroll={handleScroll}
+        scrollEventThrottle={100}
         ListHeaderComponent={
           isReconciling ? (
             <View
@@ -254,7 +306,7 @@ export function ChatView() {
             .replace(/_/g, '');
 
           if (msg.type === 'TOOL_CALL' && normalizedName === 'qnatool') {
-            const qData = msg.questionData || (
+            const qData: QnAQuestion | null = msg.questionData || (
               msg.arguments?.question
                 ? {
                     questionId: msg.callId || msg.id,
@@ -282,8 +334,10 @@ export function ChatView() {
                     ...qData,
                     answered: isAnswered,
                     selectedAnswer: selectedAns,
+                    expired: msg.expired ?? qData.expired,
                   }}
                   isOffline={!isConnected}
+                  onCustomFocus={() => scrollToBottom(true)}
                   onAnswer={async (ans) => {
                     await answerQuestion(qData.questionId, ans);
                   }}
@@ -309,6 +363,7 @@ export function ChatView() {
                 <QnACard
                   question={pendingQuestion}
                   isOffline={!isConnected}
+                  onCustomFocus={() => scrollToBottom(true)}
                   onAnswer={async (ans) => {
                     await answerQuestion(pendingQuestion.questionId, ans);
                   }}
@@ -413,7 +468,7 @@ export function ChatView() {
         isBusy={isBusy}
         isOffline={!isConnected}
         selectedCred={selectedCred}
-        activeModel={activeModel}
+        activeModel={resolvedModel}
         onOpenModelModal={() => {
           setModelModalView(selectedCred ? 'picker' : 'add');
           setShowModelModal(true);

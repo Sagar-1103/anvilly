@@ -1,5 +1,6 @@
 import { Router } from "../lib/router";
 import {
+  abortProjectRun,
   answerQuestion,
   createProject,
   deleteProject,
@@ -27,6 +28,7 @@ projectRouter.get("/:projectId/files", requireAuth(getFileTree));
 projectRouter.get("/:projectId/files/read", requireAuth(readFileContent));
 projectRouter.get("/:projectId", requireAuth(getProject));
 projectRouter.post("/:projectId", requireAuth(updateProject));
+projectRouter.post("/:projectId/abort", requireAuth(abortProjectRun));
 projectRouter.patch("/:projectId", requireAuth(updateProjectMetadata));
 projectRouter.post("/:projectId/refresh-thumbnail", requireAuth(refreshProjectThumbnail));
 projectRouter.delete("/:projectId", requireAuth(deleteProject));

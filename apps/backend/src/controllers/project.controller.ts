@@ -13,7 +13,7 @@ import { agentLoop } from "../utils/agent-loop";
 import { getProviderForUser, type LLMProvider } from "../providers";
 import { EventStream } from "../utils/event-stream";
 import { getTitleAndDescriptionPrompt, parseTitleAndDescription } from "../utils/prompt";
-import { pendingQuestions } from "../utils/tools/qna";
+import { cancelPendingQuestionsForProject, pendingQuestions } from "../utils/tools/qna";
 import { ensureExpoRunning, initializeExpoSandbox } from "../utils/e2b/expo-sandbox";
 import { captureProjectScreenshot, captureProjectScreenshotDetailed } from "../utils/screenshot";
 import {
@@ -22,9 +22,12 @@ import {
   invalidateAgentState,
   invalidateChatCache,
   clearActiveSession,
+  getActiveSession,
 } from "../utils/redis";
 import { classifyLLMError } from "../utils/llm-error-handler";
 import { sendPushNotification } from "../utils/push-notifications";
+
+const activeRunAborts = new Map<string, AbortController>();
 
 export const createProject = async (req: Request): Promise<Response> => {
   const userId = getUserId(req);
@@ -197,6 +200,9 @@ export const updateProject = async (
   }
 
   const eventStream = new EventStream(req);
+  const runKey = `${userId}:${projectId}`;
+  const runAbortController = new AbortController();
+  activeRunAborts.set(runKey, runAbortController);
 
   (async () => {
     let failed = false;
@@ -212,7 +218,8 @@ export const updateProject = async (
         userPrompt,
         project.template,
         userProviderResult.provider,
-        userProviderResult.defaultModel
+        userProviderResult.defaultModel,
+        runAbortController.signal
       );
     } catch (err: any) {
       failed = true;
@@ -222,9 +229,12 @@ export const updateProject = async (
       eventStream.send("text", classified.markdownMessage);
       eventStream.send("done", {});
     } finally {
+      if (activeRunAborts.get(runKey) === runAbortController) {
+        activeRunAborts.delete(runKey);
+      }
       eventStream.end();
       await releaseAgentLock(userId, projectId);
-      if (!failed) {
+      if (!failed && !runAbortController.signal.aborted) {
         await sendPushNotification({
           userId,
           category: "agentDone",
@@ -238,6 +248,35 @@ export const updateProject = async (
   })();
 
   return eventStream.response;
+};
+
+export const abortProjectRun = async (
+  req: Request,
+  params: Record<string, string>
+): Promise<Response> => {
+  const userId = getUserId(req);
+  if (!userId) {
+    return Response.json({ success: false, message: "User id not found" }, { status: 403 });
+  }
+
+  const projectId = params.projectId;
+  if (!projectId) {
+    return Response.json({ success: false, message: "Project Id is required" }, { status: 400 });
+  }
+
+  const runKey = `${userId}:${projectId}`;
+  const controller = activeRunAborts.get(runKey);
+  if (controller) {
+    controller.abort();
+  }
+  cancelPendingQuestionsForProject(userId, projectId);
+  await clearActiveSession(userId, projectId);
+  await releaseAgentLock(userId, projectId);
+
+  return Response.json(
+    { success: true, aborted: Boolean(controller), message: "Agent run aborted" },
+    { status: 200 }
+  );
 };
 
 export const getProject = async (
@@ -269,9 +308,10 @@ export const getProject = async (
     );
   }
 
-  const [clientMessages, agentState] = await Promise.all([
+  const [clientMessages, agentState, activeSession] = await Promise.all([
     getClientChatMessages(userId, projectId),
     getAgentState(userId, projectId),
+    getActiveSession(userId, projectId),
   ]);
 
   let url = "";
@@ -323,6 +363,8 @@ export const getProject = async (
     previewImage: project.previewImage,
     messages: clientMessages,
     hasDevServerStarted,
+    hasActiveSession: Boolean(activeSession),
+    activeSession,
   };
 
   return Response.json(

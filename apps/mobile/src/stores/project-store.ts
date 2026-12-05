@@ -260,7 +260,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       set((state) => {
         const nextCreds = state.credentials.filter((c) => c.id !== id);
         persistCredentials(nextCreds);
-        return { credentials: nextCreds };
+
+        let prov = state.activeProvider;
+        let mod = state.activeModel;
+        if (nextCreds.length > 0 && !nextCreds.some((c) => c.provider === prov)) {
+          prov = nextCreds[0].provider;
+          mod = nextCreds[0].model || 'gpt-4o';
+          persistModelPrefs(prov, mod);
+        }
+
+        return {
+          credentials: nextCreds,
+          activeProvider: prov,
+          activeModel: mod,
+        };
       });
     } else {
       throw new Error(data.message || 'Failed to delete credential');

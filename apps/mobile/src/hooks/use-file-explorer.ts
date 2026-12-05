@@ -75,7 +75,7 @@ function collectFolderPaths(nodes: FileNode[], acc: Set<string>) {
   }
 }
 
-export function useFileExplorer(projectId: string) {
+export function useFileExplorer(projectId: string, isActive = true) {
   const [flatFiles, setFlatFiles] = useState<string[]>([]);
   const [fileTree, setFileTree] = useState<FileNode[]>([]);
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(
@@ -254,6 +254,10 @@ export function useFileExplorer(projectId: string) {
       return;
     }
 
+    if (!isActive) {
+      return;
+    }
+
     if (wasOfflineRef.current) {
       wasOfflineRef.current = false;
       setError(null);
@@ -266,7 +270,7 @@ export function useFileExplorer(projectId: string) {
     if (isConnected && flatFiles.length === 0) {
       void fetchFiles();
     }
-  }, [fetchFiles, isConnected, flatFiles.length]);
+  }, [fetchFiles, isConnected, isActive, flatFiles.length]);
 
   return {
     fileTree,

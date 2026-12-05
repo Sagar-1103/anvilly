@@ -10,6 +10,7 @@ interface UsePreviewOptions {
   initialUrl?: string | null;
   initialTunnelUrl?: string | null;
   initialExpoUrl?: string | null;
+  isActive?: boolean;
 }
 
 export function usePreview({
@@ -18,6 +19,7 @@ export function usePreview({
   initialUrl,
   initialTunnelUrl,
   initialExpoUrl,
+  isActive = true,
 }: UsePreviewOptions) {
   const [url, setUrl] = useState<string | null>(initialUrl || null);
   const [tunnelUrl, setTunnelUrl] = useState<string | null>(
@@ -102,6 +104,10 @@ export function usePreview({
       return;
     }
 
+    if (!isActive) {
+      return;
+    }
+
     if (wasOfflineRef.current) {
       wasOfflineRef.current = false;
       if (!url && !tunnelUrl) {
@@ -113,7 +119,7 @@ export function usePreview({
     if (!url && !tunnelUrl && isConnected) {
       void pingAndLoad();
     }
-  }, [projectId, isConnected]);
+  }, [projectId, isConnected, isActive]);
 
   return {
     url,

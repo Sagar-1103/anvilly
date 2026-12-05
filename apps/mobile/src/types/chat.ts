@@ -18,6 +18,7 @@ export interface QnAQuestion {
   recommended?: number;
   answered?: boolean;
   selectedAnswer?: string;
+  expired?: boolean;
 }
 
 export interface ChatMessage {
@@ -35,6 +36,7 @@ export interface ChatMessage {
   questionData?: QnAQuestion;
   answered?: boolean;
   selectedAnswer?: string;
+  expired?: boolean;
 }
 
 export type SSEEventName =

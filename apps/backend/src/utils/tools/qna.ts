@@ -3,6 +3,7 @@ import type { EventStream } from "../event-stream";
 
 import type { ToolDefinition } from "../../providers/types";
 import { sendPushNotification } from "../push-notifications";
+import { getActiveSession, saveActiveSession } from "../redis";
 
 export const qnaTool: ToolDefinition = {
     type: 'function',
@@ -42,13 +43,28 @@ export interface PendingQuestion {
 
 export const pendingQuestions = new Map<string, PendingQuestion>();
 
+export const cancelPendingQuestionsForProject = (
+    userId: string,
+    projectId: string
+): void => {
+    for (const [qId, pending] of pendingQuestions.entries()) {
+        if (pending.userId === userId && pending.projectId === projectId) {
+            pending.resolve(pending.fallbackResponse);
+        }
+    }
+};
+
 export const qnaToolHandler = async (
     sandbox: Sandbox,
     eventStream: EventStream,
     args: { question: string; options?: string[]; recommended?: number },
-    context?: { userId?: string; projectId?: string }
+    context?: { userId?: string; projectId?: string; abortSignal?: AbortSignal }
 ): Promise<string | { error: string }> => {
     try {
+        if (context?.abortSignal?.aborted) {
+            return "Cancelled by user";
+        }
+
         const questionId = crypto.randomUUID();
         const { question, options, recommended } = args;
 
@@ -68,6 +84,17 @@ export const qnaToolHandler = async (
         });
 
         if (context?.userId && context?.projectId) {
+            const existingSession = await getActiveSession(context.userId, context.projectId);
+            await saveActiveSession(context.userId, context.projectId, {
+                ...(existingSession || {}),
+                pendingQuestion: {
+                    questionId,
+                    question,
+                    options: Array.isArray(options) ? options : [],
+                    recommended,
+                },
+            });
+
             void sendPushNotification({
                 userId: context.userId,
                 category: "agentDone",
@@ -91,8 +118,19 @@ export const qnaToolHandler = async (
                 clearInterval(pingIntervalId);
                 clearTimeout(timeoutId);
                 eventStream.req.off("close", onClose);
+                context?.abortSignal?.removeEventListener("abort", onAbort);
                 if (pendingQuestions.has(questionId)) {
                     pendingQuestions.delete(questionId);
+                }
+                if (context?.userId && context?.projectId) {
+                    void getActiveSession(context.userId, context.projectId).then((session) => {
+                        if (session && session.pendingQuestion?.questionId === questionId) {
+                            return saveActiveSession(context.userId!, context.projectId!, {
+                                ...session,
+                                pendingQuestion: null,
+                            });
+                        }
+                    });
                 }
                 resolve(answer);
             };
@@ -101,7 +139,18 @@ export const qnaToolHandler = async (
                 clearInterval(pingIntervalId);
             };
 
+            const onAbort = () => {
+                cleanupAndResolve(fallbackResponse);
+            };
+
             eventStream.req.once("close", onClose);
+            if (context?.abortSignal) {
+                if (context.abortSignal.aborted) {
+                    cleanupAndResolve(fallbackResponse);
+                    return;
+                }
+                context.abortSignal.addEventListener("abort", onAbort, { once: true });
+            }
 
             pendingQuestions.set(questionId, {
                 resolve: cleanupAndResolve,

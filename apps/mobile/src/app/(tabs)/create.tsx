@@ -12,6 +12,7 @@ import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useProjectStore } from '../../stores/project-store';
+import { useChatStore } from '../../stores/chat-store';
 import { useNetwork } from '../../hooks/use-network';
 import { offlineQueue } from '../../lib/queue';
 import type { Project, Template, UserCredential } from '../../types/project';
@@ -173,12 +174,19 @@ export default function CreateProjectScreen() {
     setError(null);
 
     try {
+      const selectedModel = activeModel || selectedCred.model || undefined;
       const project = await createProject({
         userPrompt: prompt.trim(),
         template,
         provider: selectedCred.provider,
         credentialId: selectedCred.id,
-        model: activeModel || selectedCred.model || undefined,
+        model: selectedModel,
+      });
+
+      useChatStore.getState().setPendingInitialRun(project.id, {
+        provider: selectedCred.provider,
+        credentialId: selectedCred.id,
+        model: selectedModel,
       });
 
       setPrompt('');

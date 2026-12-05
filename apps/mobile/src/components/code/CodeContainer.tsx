@@ -11,11 +11,13 @@ import { CodeViewer } from './CodeViewer';
 interface CodeContainerProps {
   projectId: string;
   isAgentBusy?: boolean;
+  isActive?: boolean;
 }
 
 export function CodeContainer({
   projectId,
   isAgentBusy = false,
+  isActive = true,
 }: CodeContainerProps) {
   const { colors } = useTheme();
   const { isConnected } = useNetwork();
@@ -37,15 +39,15 @@ export function CodeContainer({
     expandAll,
     collapseAll,
     closeActiveFile,
-  } = useFileExplorer(projectId);
+  } = useFileExplorer(projectId, isActive);
 
   const prevBusyRef = useRef(isAgentBusy);
   useEffect(() => {
-    if (prevBusyRef.current && !isAgentBusy) {
+    if (prevBusyRef.current && !isAgentBusy && (isActive || flatFiles.length > 0)) {
       refreshFiles();
     }
     prevBusyRef.current = isAgentBusy;
-  }, [isAgentBusy, refreshFiles]);
+  }, [isAgentBusy, isActive, flatFiles.length, refreshFiles]);
 
   if (!isConnected && flatFiles.length === 0 && !activeFile) {
     return (

@@ -21,6 +21,7 @@ interface PreviewContainerProps {
   initialUrl?: string | null;
   initialTunnelUrl?: string | null;
   initialExpoUrl?: string | null;
+  isActive?: boolean;
 }
 
 export function PreviewContainer({
@@ -29,6 +30,7 @@ export function PreviewContainer({
   initialUrl,
   initialTunnelUrl,
   initialExpoUrl,
+  isActive = true,
 }: PreviewContainerProps) {
   const { colors } = useTheme();
   const { isConnected } = useNetwork();
@@ -47,6 +49,7 @@ export function PreviewContainer({
     initialUrl,
     initialTunnelUrl,
     initialExpoUrl,
+    isActive,
   });
 
   const isMobileTemplate = template === 'node_react_native_expo';

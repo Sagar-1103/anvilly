@@ -18,17 +18,20 @@ interface QnACardProps {
   question: QnAQuestion;
   isOffline?: boolean;
   onAnswer: (answer: string) => Promise<void>;
+  onCustomFocus?: () => void;
 }
 
 export function QnACard({
   question,
   isOffline = false,
   onAnswer,
+  onCustomFocus,
 }: QnACardProps) {
   const { isDark } = useTheme();
   const options = Array.isArray(question.options) ? question.options : [];
   const resolvedAnswer = question.selectedAnswer || '';
   const isAnswered = Boolean(question.answered || resolvedAnswer);
+  const isExpired = Boolean(question.expired) && !isAnswered;
 
   const [selectedIndex, setSelectedIndex] = useState<number | 'custom' | null>(
     typeof question.recommended === 'number' && options[question.recommended]
@@ -37,6 +40,17 @@ export function QnACard({
   );
   const [customText, setCustomText] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectedIndex(
+      typeof question.recommended === 'number' && options[question.recommended]
+        ? question.recommended
+        : null
+    );
+    setCustomText('');
+    setSubmitError(null);
+  }, [question.questionId]);
 
   useEffect(() => {
     if (
@@ -115,7 +129,7 @@ export function QnACard({
   };
 
   const handleSubmit = async () => {
-    if (isOffline || isSubmitting || isAnswered) return;
+    if (isOffline || isSubmitting || isAnswered || isExpired) return;
 
     let answerText = '';
     if (selectedIndex === 'custom') {
@@ -128,12 +142,61 @@ export function QnACard({
 
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       await onAnswer(answerText);
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Failed to submit answer. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  // Expired / closed state (e.g. timed out or aborted before answering)
+  if (isExpired) {
+    return (
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: palette.cardBg,
+            borderColor: palette.cardBorder,
+            opacity: 0.78,
+          },
+        ]}
+      >
+        <View style={styles.answeredHeaderRow}>
+          <HelpCircle size={14} color={palette.accentText} strokeWidth={2.2} />
+          <Text style={[styles.answeredHeaderText, { color: palette.accentText }]}>
+            Clarification Closed
+          </Text>
+        </View>
+
+        <Text style={[styles.answeredQuestionText, { color: palette.questionSubtle }]}>
+          {question.question}
+        </Text>
+
+        <View
+          style={[
+            styles.answeredBox,
+            {
+              backgroundColor: palette.optionBg,
+              borderColor: palette.optionBorder,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.answeredValueText,
+              { color: palette.questionSubtle, fontWeight: '500' },
+            ]}
+          >
+            No response recorded before session ended
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   // Answered state — matches Web's Clarification Answered card
   if (isAnswered) {
@@ -391,6 +454,7 @@ export function QnACard({
             <TextInput
               value={customText}
               onChangeText={setCustomText}
+              onFocus={() => onCustomFocus?.()}
               editable={!isSubmitting}
               placeholder="Type your preferred design or requirement..."
               placeholderTextColor={palette.inputPlaceholder}
@@ -406,6 +470,12 @@ export function QnACard({
           )}
         </Pressable>
       </View>
+
+      {submitError ? (
+        <Text style={[styles.submitErrorText, { color: '#F87171' }]}>
+          {submitError}
+        </Text>
+      ) : null}
 
       {/* Submit Choice CTA */}
       <View style={styles.submitRow}>
@@ -590,5 +660,9 @@ const styles = StyleSheet.create({
   submitText: {
     fontSize: 12.5,
     fontWeight: '600',
+  },
+  submitErrorText: {
+    fontSize: 12,
+    lineHeight: 16,
   },
 });

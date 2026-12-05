@@ -44,19 +44,17 @@ export default function ProjectWorkspaceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const project = useProjectStore((s) => s.projects.find((p) => p.id === id));
   const updateProjectMetadata = useProjectStore((s) => s.updateProjectMetadata);
-  const {
-    loadProjectAndHistory,
-    projectDetails,
-    messages,
-    isBusy,
-    isReconciling,
-    isStale,
-    error: chatError,
-    updateLocalProjectDetails,
-    markBackgrounded,
-    handleForegroundResume,
-    abortStreaming,
-  } = useChatStore();
+  const loadProjectAndHistory = useChatStore((s) => s.loadProjectAndHistory);
+  const projectDetails = useChatStore((s) => s.projectDetails);
+  const hasNoMessages = useChatStore((s) => s.messages.length === 0);
+  const isBusy = useChatStore((s) => s.isBusy);
+  const isReconciling = useChatStore((s) => s.isReconciling);
+  const isStale = useChatStore((s) => s.isStale);
+  const chatError = useChatStore((s) => s.error);
+  const updateLocalProjectDetails = useChatStore((s) => s.updateLocalProjectDetails);
+  const markBackgrounded = useChatStore((s) => s.markBackgrounded);
+  const handleForegroundResume = useChatStore((s) => s.handleForegroundResume);
+  const abortStreaming = useChatStore((s) => s.abortStreaming);
   const { colors, isDark } = useTheme();
   const { isConnected } = useNetwork();
   const queueItems = useOfflineQueueStore((s) => s.items);
@@ -116,7 +114,7 @@ export default function ProjectWorkspaceScreen() {
       wasOfflineRef.current = false;
       setShowReconnected(true);
 
-      if (id && (isStale || chatError || messages.length === 0) && !isBusy) {
+      if (id && (isStale || chatError || hasNoMessages) && !isBusy) {
         void loadProjectAndHistory(id, { silent: true });
       }
 
@@ -130,7 +128,7 @@ export default function ProjectWorkspaceScreen() {
     id,
     isStale,
     chatError,
-    messages.length,
+    hasNoMessages,
     isBusy,
     loadProjectAndHistory,
   ]);
@@ -508,6 +506,7 @@ export default function ProjectWorkspaceScreen() {
               initialUrl={projectDetails?.url || project?.tunnelUrl}
               initialTunnelUrl={projectDetails?.tunnelUrl || project?.tunnelUrl}
               initialExpoUrl={projectDetails?.expoUrl}
+              isActive={activeTab === 'preview'}
             />
           ) : null}
         </View>
@@ -518,7 +517,13 @@ export default function ProjectWorkspaceScreen() {
             { display: activeTab === 'code' ? 'flex' : 'none' },
           ]}
         >
-          {id ? <CodeContainer projectId={id} isAgentBusy={isBusy} /> : null}
+          {id ? (
+            <CodeContainer
+              projectId={id}
+              isAgentBusy={isBusy}
+              isActive={activeTab === 'code'}
+            />
+          ) : null}
         </View>
       </View>
 
