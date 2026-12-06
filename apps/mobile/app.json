@@ -43,8 +43,8 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#111114",
-          "image": "./assets/images/splash-icon.png",
-          "imageWidth": 110
+          "image": "./assets/images/anvilly-mark.png",
+          "imageWidth": 52
         }
       ],
       "expo-image",

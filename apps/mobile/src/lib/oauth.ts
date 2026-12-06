@@ -53,6 +53,12 @@ export async function signInWithGoogleNative(): Promise<
 
   try {
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    // Clear any cached Google session so Android always opens the account picker
+    try {
+      await GoogleSignin.signOut();
+    } catch {
+      // Ignore if no Google account was previously cached
+    }
     const response = await GoogleSignin.signIn();
 
     if (isCancelledResponse(response)) {
@@ -95,6 +101,7 @@ interface DirectProviderConfig {
   authorizationEndpoint: string;
   scopes: string[];
   usePKCE: boolean;
+  extraParams?: Record<string, string>;
 }
 
 const PROVIDER_CONFIGS: Record<'github' | 'discord', DirectProviderConfig> = {
@@ -109,6 +116,7 @@ const PROVIDER_CONFIGS: Record<'github' | 'discord', DirectProviderConfig> = {
     authorizationEndpoint: 'https://discord.com/api/oauth2/authorize',
     scopes: ['identify', 'email'],
     usePKCE: true,
+    extraParams: { prompt: 'consent' },
   },
 };
 
@@ -135,6 +143,7 @@ export async function signInWithDirectOAuth(
     scopes: cfg.scopes,
     redirectUri,
     usePKCE: cfg.usePKCE,
+    ...(cfg.extraParams ? { extraParams: cfg.extraParams } : {}),
   });
 
   const result = await authRequest.promptAsync(

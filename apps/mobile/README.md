@@ -1,56 +1,112 @@
-# Welcome to your Expo app 👋
+# Anvilly Mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Native iOS and Android client for **Anvilly**, built with **Expo SDK 58** (`expo-router`) and **React Native 0.88**. Generate web and Expo mobile applications from prompts, answer interactive `Design Decision` Q&A cards, stream live agent tool actions, test apps in real time, inspect code, and trigger standalone EAS Android builds directly from your phone.
 
-## Get started
+Demo Video: [YouTube Demo](https://youtu.be/6sNOzO7ARVs?si=fLzNEGlwbAeoV0Ez)
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
+## Features
+
+- **Projects & Create Flow**: Filter projects (`All`, `Web`, `Mobile`), search sandboxes, randomize or pick prompt templates, and select between **OpenAI**, **DeepSeek**, and **OpenRouter** via your encrypted **API Key Vault**.
+- **Real-Time SSE Chat & Interactive Q&A**: Uses `expo/fetch` (`ReadableStream`) for incremental SSE streaming of assistant text, grouped tool actions (`ActionGroupCard`), and `Design Decision` Q&A cards (`QnACard`) with custom answers.
+- **Live Web & Expo Previews**:
+  - **Web Apps**: Embedded mobile `WebPreview` (`react-native-webview`) that auto-reloads when the sandbox dev server restarts (`restart_project`).
+  - **Expo Mobile Apps**: `ExpoPreview` with scannable QR code, one-tap `Open in Expo Go` (`exps://` tunnel), and shortcut to **Cloud Builds**.
+- **Code Explorer & Viewer**: Browse the sandbox file tree, filter files, inspect syntax-formatted code with word wrap, search, and copy actions.
+- **Cloud Builds (EAS APK / AAB)**: Save your Expo token, trigger cloud Android `APK`/`AAB` builds, track live build status, cancel builds, and download finished artifacts.
+- **Offline Support & Action Queue**: MMKV-backed local cache for projects, chat history, and builds, plus automatic background queueing and foreground session reconciliation.
+- **Push Notifications & OTA Updates**: `expo-notifications` alerts for build results, agent completion, and Q&A input, plus `expo-updates` in-app update modal.
+
+---
+
+
+## Environment & Firebase Setup
+
+1. Create `apps/mobile/.env` from [.env.example](./.env.example):
+
+   ```env
+   EXPO_PUBLIC_WEB_URL=http://10.0.2.2:3000
+   EXPO_PUBLIC_BACKEND_URL=http://10.0.2.2:3001
+
+   # Public OAuth Client IDs (optional)
+   EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=your_google_web_client_id
+   EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=your_google_ios_client_id
+   EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME=com.googleusercontent.apps.your_google_ios_client_prefix
+   EXPO_PUBLIC_GITHUB_CLIENT_ID=your_mobile_github_client_id
+   EXPO_PUBLIC_DISCORD_CLIENT_ID=your_discord_client_id
    ```
 
-2. Start the app
+   *(On a physical device over Wi-Fi, replace `10.0.2.2` with your machine's LAN IP or deployed HTTPS URLs.)*
 
-   ```bash
-   npx expo start
-   ```
+2. **Android Push & Google Sign-In**: Place your Firebase `google-services.json` inside `apps/mobile/` (configured for package `com.anvilly.app` in the Expo app config), and configure your FCM V1 service account in EAS credentials if using cloud builds with push notifications.
 
-In the output, you'll find options to open the app in a
+---
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Development Commands
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+Run from `apps/mobile`:
 
 ```bash
-npm run reset-project
+# Start Expo with cleared Metro cache
+bun run dev
+
+# Launch directly on Android / iOS / Web
+bun run android
+bun run ios
+bun run web
+
+# Typecheck
+bunx tsc --noEmit
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+---
 
-### Other setup steps
+## EAS Builds & OTA Updates
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Always run EAS commands from inside `apps/mobile` so its `preview` APK and `production` EAS build profiles are used:
 
-## Learn more
+```bash
+cd apps/mobile
 
-To learn more about developing your project with Expo, look at the following resources:
+# Build an internal Android preview APK
+bunx eas-cli build --platform android --profile preview
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+# Build a production-channel Android APK (for direct device/emulator install)
+bun run build:prod:apk
 
-## Join the community
+# Build a production Android App Bundle (.aab) for Play Store
+bun run build:prod
 
-Join our community of developers creating universal apps.
+# Publish a JS/TS OTA update to the preview channel
+bunx eas-cli update --branch preview --message "your update summary"
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+* **OTA Update (`eas update`)** is enough for pure JS/TS changes when the installed app already shares the same Expo SDK and `version` (`runtimeVersion` policy `appVersion`).
+* **Native Rebuild (`eas build`)** is required whenever native dependencies, `app.json` native config (such as Android manifest settings), or the app `version` changes.
+
+### Required (Forced) OTA Updates
+
+The mobile app supports blocking/required OTA updates (hides **Later**, blocks backdrop/back dismissal, and shows **Required Update Ready** → **Restart to Update**).
+
+To publish a required OTA update:
+
+1. Temporarily set `forceUpdate` (and optional `releaseNotes`) under `expo.extra` in [app.json](./app.json) (or via [app.config.ts](./app.config.ts)):
+
+   ```json
+   "extra": {
+     "forceUpdate": true,
+     "releaseNotes": "Critical fix for streaming and Q&A. Please restart to continue."
+   }
+   ```
+
+2. Publish the update from `apps/mobile`:
+
+   ```bash
+   cd apps/mobile
+   bunx eas-cli update --branch preview --message "critical fix"
+   ```
+
+   *(Use `--branch production` when targeting production builds.)*
+
+3. **Reset `forceUpdate`** (remove it or set it back to `false` in [app.json](./app.json)) after publishing so future routine updates remain optional.

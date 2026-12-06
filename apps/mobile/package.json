@@ -55,7 +55,10 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "build:prod": "bunx eas-cli build --platform android --profile production",
+    "build:prod:apk": "bunx eas-cli build --platform android --profile production-apk",
+    "update:prod": "bunx eas-cli update --branch production"
   },
   "private": true
 }

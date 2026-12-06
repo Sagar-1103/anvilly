@@ -1,5 +1,9 @@
 # Anvilly Web: Next.js Frontend & App Showcase
 
+Demo Video: [YouTube Demo](https://youtu.be/rD1jf3OR3is?si=PlAw13TwdDk6QJOL)
+
+https://github.com/user-attachments/assets/048228ce-6d7d-4f8a-8a1a-f81ab08158a7
+
 ## Features
 
 - **Prompt Forge & App Creation**: Prompt input interface supporting dual platform targets:

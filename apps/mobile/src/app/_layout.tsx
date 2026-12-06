@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Stack, router, useSegments } from 'expo-router';
-import { ActivityIndicator, View, StyleSheet, Image } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import {
   SafeAreaProvider,
@@ -86,9 +86,7 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    Promise.all([hydrate(), useThemeStore.getState().hydrateTheme()]).then(() => {
-      SplashScreen.hideAsync().catch(() => {});
-    });
+    void Promise.all([hydrate(), useThemeStore.getState().hydrateTheme()]);
   }, [hydrate]);
 
   useEffect(() => {
@@ -115,61 +113,46 @@ export default function RootLayout() {
     }
   }, [isAuthenticated, isLoading, hasCompletedOnboarding, segments]);
 
-  if (isLoading) {
-    return (
-      <View style={styles.splashContainer}>
-        <Image
-          source={require('../../assets/images/splash-icon.png')}
-          style={styles.splashLogo}
-        />
-        <ActivityIndicator
-          size="small"
-          color="#FFFFFF"
-          style={styles.splashSpinner}
-        />
-      </View>
-    );
-  }
-
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      >
-        <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-        <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="project/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="project/[id]/builds" options={{ headerShown: false }} />
-      </Stack>
-      <OfflineBanner />
-      <NotificationBanner />
-      <UpdateModal />
+      {isLoading ? (
+        <View style={styles.splashPlaceholder} />
+      ) : (
+        <>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: colors.background },
+            }}
+          >
+            <Stack.Screen name="(onboarding)" options={{ headerShown: false }} />
+            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            <Stack.Screen name="auth-callback" options={{ headerShown: false }} />
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="project/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="project/[id]/builds" options={{ headerShown: false }} />
+          </Stack>
+          <OfflineBanner />
+          <NotificationBanner />
+          <UpdateModal />
+        </>
+      )}
       {showSplashOverlay && (
-        <AnimatedSplashOverlay onFinished={() => setShowSplashOverlay(false)} />
+        <AnimatedSplashOverlay
+          isReady={!isLoading}
+          onReadyToHideNative={() => {
+            SplashScreen.hideAsync().catch(() => {});
+          }}
+          onFinished={() => setShowSplashOverlay(false)}
+        />
       )}
     </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  splashContainer: {
+  splashPlaceholder: {
     flex: 1,
     backgroundColor: '#111114',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  splashLogo: {
-    width: 110,
-    height: 110,
-    resizeMode: 'contain',
-    marginBottom: 16,
-  },
-  splashSpinner: {
-    marginTop: 8,
   },
 });
