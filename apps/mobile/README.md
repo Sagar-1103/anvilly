@@ -4,6 +4,8 @@ Native iOS and Android client for **Anvilly**, built with **Expo SDK 58** (`expo
 
 Demo Video: [YouTube Demo](https://youtu.be/6sNOzO7ARVs?si=fLzNEGlwbAeoV0Ez)
 
+https://github.com/user-attachments/assets/21ee7358-5df4-4889-aad4-fddf16854b1a
+
 ---
 
 ## Features
