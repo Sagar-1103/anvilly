@@ -1,21 +1,20 @@
 # Anvilly: AI Full-Stack Web & Mobile App Generator
 
-Anvilly is an autonomous AI developer platform that transforms natural language prompts into working web and mobile applications across both the **Web IDE** and the **native Expo Mobile App**. It provisions isolated E2B cloud sandboxes, runs a multi-step agent loop with real-time SSE streaming and human-in-the-loop Q&A, encrypts per-user BYOK LLM credentials, and lets you preview apps live or ship standalone Android APK/AAB builds directly from your phone.
+Anvilly is an autonomous AI developer platform that transforms natural language prompts into working web and mobile applications across both the **Web** and the **native Expo Mobile App**. It provisions isolated E2B cloud sandboxes, runs a multi-step agent loop with real-time SSE streaming and human-in-the-loop Q&A, encrypts per-user BYOK LLM credentials, and lets you preview apps live or ship standalone Android APK/AAB builds directly from your phone.
 
-Demo Video (Web): [YouTube Demo](https://youtu.be/rD1jf3OR3is?si=PlAw13TwdDk6QJOL)  
-Demo Video (Mobile): [YouTube Demo](https://youtu.be/6sNOzO7ARVs?si=fLzNEGlwbAeoV0Ez)
+**Video Demos:** [Web](https://youtu.be/rD1jf3OR3is) · [Mobile](https://youtu.be/6sNOzO7ARVs)
 
 ---
 
 ## Application Preview
 
-### Web IDE Demo
+### Web Demo
 
 https://github.com/user-attachments/assets/048228ce-6d7d-4f8a-8a1a-f81ab08158a7
 
 ### Mobile App Demo
 
-Watch on YouTube: [Mobile App Demo](https://youtu.be/6sNOzO7ARVs?si=fLzNEGlwbAeoV0Ez)
+https://github.com/user-attachments/assets/21ee7358-5df4-4889-aad4-fddf16854b1a
 
 ---
 
