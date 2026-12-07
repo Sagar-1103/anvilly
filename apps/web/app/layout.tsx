@@ -23,11 +23,40 @@ const jakartaFont = Plus_Jakarta_Sans({
   display: "swap",
 });
 
+function normalizeSiteUrl(raw?: string): URL | null {
+  const trimmed = raw?.trim().replace(/\/+$/, "");
+  if (!trimmed) return null;
+  const withProtocol = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    return new URL(withProtocol);
+  } catch {
+    return null;
+  }
+}
+
+function resolveMetadataBaseUrl(): URL {
+  const candidates = [
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.NEXTAUTH_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.VERCEL_ENV === "production"
+      ? "https://anvilly.sagarshirgaonkar.com"
+      : undefined,
+    process.env.VERCEL_URL,
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = normalizeSiteUrl(candidate);
+    if (parsed) return parsed;
+  }
+
+  return new URL("http://localhost:3000");
+}
+
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXTAUTH_URL ||
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
-  ),
+  metadataBase: resolveMetadataBaseUrl(),
   title: "Anvilly - Forge Stunning Apps with AI",
   description:
     "Anvilly transforms your words into production-ready applications. No coding required. Just describe your vision and watch it come to life. The AI-powered app builder that forges ideas into reality.",
@@ -44,6 +73,7 @@ export const metadata: Metadata = {
     apple: "/anvilly-logo.png",
   },
   openGraph: {
+    url: "/",
     title: "Anvilly - Forge Stunning Apps with AI",
     description:
       "Transform your ideas into production-ready applications.",
