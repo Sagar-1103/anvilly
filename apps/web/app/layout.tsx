@@ -50,10 +50,10 @@ export const metadata: Metadata = {
     type: "website",
     images: [
       {
-        url: "/anvilly-logo.png",
-        width: 2000,
-        height: 2000,
-        alt: "Anvilly Logo",
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Anvilly - Forge software from pure thought.",
       },
     ],
   },
@@ -62,7 +62,7 @@ export const metadata: Metadata = {
     title: "Anvilly - Forge Stunning Apps with AI",
     description:
       "Transform your ideas into production-ready applications.",
-    images: ["/anvilly-logo.png"],
+    images: ["/og-image.png"],
   },
 };
 
